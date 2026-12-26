@@ -8,7 +8,7 @@ Use this guide on an AWS EC2 instance, Azure VM, Google Compute Engine VM or ano
 - Allow SSH from your administration network. Leave TCP 8787 closed to the public internet. The server needs outbound access to GitHub and the Docker registry to clone and build. It also needs access to your HTTPS receiver if notifications are enabled.
 - For a private repository, configure GitHub access on the server. A repository-specific [read-only deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys#deploy-keys) is sufficient for cloning over SSH. Keep the private key outside the project. Avoid embedding credentials in command lines or clone URLs.
 
-Compose preserves the public IPv4 binding on port 8787. Limit it in the cloud firewall or set `STRATA_HOST=127.0.0.1` in `.env` to publish only on loopback. The dashboard requires localhost or HTTPS for credentials. A reverse proxy must preserve the original Host header and support streaming. The worker opens no TCP port.
+Port 8787 now defaults to loopback. Remove any public binding override or set `STRATA_HOST=127.0.0.1` in `.env`. For direct access, use the optional HTTPS profile below. The dashboard requires localhost or HTTPS for credentials. A reverse proxy must preserve the original Host header and support streaming. The worker opens no TCP port.
 
 Check the prerequisites on the server.
 
@@ -45,6 +45,34 @@ curl --fail --silent --show-error http://127.0.0.1:8787/healthz
 Expect two healthy services and `{"ok":true}`. The health check verifies the API and storage. Verify cloud event delivery separately.
 
 Optional settings are listed in [.env.example](.env.example). To change defaults, copy it to `.env` before starting or edit your existing `.env` and run the Compose command again. If you change `STRATA_PORT`, adjust the server-side port in the health check and SSH tunnel.
+
+## Direct HTTPS on a VM
+
+This is an alternative to the SSH tunnel in step 3. Caddy runs in the `https` service, publishes ports 80 and 443, forwards the original host to Strata and streams live alerts. A public IP certificate works without a domain. The profile uses the [shortlived certificate profile from Let’s Encrypt](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability) for IPs and DNS names.
+
+1. Use a static public IPv4 address routed to this VM. For DNS, set an A record to that IP or configure a DNS name label on the Azure public IP resource. Remove any AAAA record pointing elsewhere.
+2. In the Azure VM’s network security group and host firewall, allow incoming **TCP 80** from the internet for HTTP-01 validation, including future renewals. Allow **TCP 443** from authorized operators, ideally your laptop’s public IP or your corporate VPN. Keep SSH restricted and close public TCP 8787. Check for broader allow rules. Both 80 and 443 must be available on the VM. Allow outbound DNS and HTTPS to the certificate authority.
+3. Set the following values in `.env` in the project directory, preserving other settings. Replace the documentation IP with your own public IPv4 address or fully qualified DNS name. Use no protocol, path or port. If using other profiles, include `https` in the comma-separated profile list.
+
+```dotenv
+COMPOSE_PROFILES=https
+STRATA_HTTPS_HOST=203.0.113.10
+STRATA_HOST=127.0.0.1
+```
+
+4. Start the stack. For a server already using the webhook overlay, keep both Compose file arguments.
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+docker compose logs --tail 40 https
+```
+
+5. Wait for certificate issuance. From an allowed workstation, open `https://YOUR_PUBLIC_IP/healthz` or the equivalent DNS URL and check for `{"ok":true}` with a valid certificate. Then open the same address without `/healthz` and sign in. Retrieve the viewer key privately with `docker compose exec strata node server/keys.js viewer` if needed. Never bypass a browser certificate warning.
+
+The local health check only verifies proxy access to Strata. Issuance and automatic renewal are asynchronous. Keep port 80 reachable and the `caddy_data` volume intact. Protect its private keys. Monitor certificate expiry independently. If issuance fails, check the selected IP, DNS, forwarding, conflicting listeners and Azure NSG rules. If Caddy cannot read the public configuration file after extraction, use `chmod 644 deploy/Caddyfile`. Avoid repeated clean deployments, which can trigger issuance limits. If your IP changes, update the host in `.env` and run Compose again.
+
+For local-only access, run `docker compose --profile https stop https`, remove `https` from `COMPOSE_PROFILES` and close 80 and 443 in the firewall. The SSH tunnel remains available.
 
 ## 3. Open the dashboard over SSH
 

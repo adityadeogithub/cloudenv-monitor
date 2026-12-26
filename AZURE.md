@@ -10,7 +10,7 @@ In Azure **Access control (IAM)** grant the corresponding enterprise application
 
 ## Dashboard
 
-1. Use a private HTTPS endpoint or [SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) to localhost. Keep inbound 8787 restricted. Use the existing Strata viewer key to sign in. Retrieve it in a trusted terminal with `docker compose exec strata node server/keys.js viewer` if needed.
+1. Use the [built-in HTTPS proxy](DEPLOYMENT.md#direct-https-on-a-vm), a private HTTPS endpoint or [SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) to localhost. Keep inbound 8787 restricted. Use the existing Strata viewer key to sign in. Retrieve it in a trusted terminal with `docker compose exec strata node server/keys.js viewer` if needed.
 2. Choose **Alerts → Connect Azure**, enter the three values and select **Verify & connect**. The worker tests authentication and subscription discovery before saving. Keep credentials out of messages, logs, shell arguments, source control and configuration exports.
 3. Open **Manage Azure**. Check the discovered subscriptions and individual results. Review any failed checks. A successful login alone cannot establish coverage. A 401 from Entra can indicate a wrong secret value, expired secret or incorrect ID. For an empty list or 403, check IAM scope and allow time for role propagation. Some services require provider registration, enabled plans or additional permissions.
 4. Compare a known Azure event with the alert inbox. The dashboard’s local simulation does not test Azure. Set up [webhook notifications](MONITORING.md#5-deliver-notifications-when-the-dashboard-is-closed) if alerts must reach staff while the dashboard is closed.

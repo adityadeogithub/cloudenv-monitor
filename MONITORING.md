@@ -14,7 +14,7 @@ docker compose exec strata node server/keys.js viewer
 
 Open [the local dashboard](http://127.0.0.1:8787). The final command prints a secret. Paste it into **Viewer key**, select **Connect**, then **Test alert**. The test writes a local simulation with no external notification. Select its row to acknowledge it. The dashboard keeps the viewer key in memory until you disconnect or reload. Treat the computer and its terminal as trusted.
 
-If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. Compose defaults to all IPv4 interfaces. Set `STRATA_HOST=127.0.0.1` in `.env` for loopback only and keep inbound 8787 restricted. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the alert database and generated keys.
+If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. The web service defaults to loopback. For remote access, use the [HTTPS service](DEPLOYMENT.md#direct-https-on-a-vm) or SSH. Keep inbound 8787 closed. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the alert database and generated keys.
 
 The **Alerts** page is server-backed. The **Overview**, **AI security**, **Scan history** and **Rule library** pages are separate browser-side tools. They open with labeled demo data. Files you import there stay in the browser. The standalone `index.html` provides those offline tools without live alerting.
 

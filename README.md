@@ -12,7 +12,7 @@ docker compose up --build -d --wait
 docker compose exec strata node server/keys.js viewer
 ```
 
-If you already cloned the repository or extracted the archive, run the Docker commands from its root. For a remote server, [open an SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) first.
+If you already cloned the repository or extracted the archive, run the Docker commands from its root. For a remote server, use [direct HTTPS](DEPLOYMENT.md#direct-https-on-a-vm) or an [SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh).
 
 Open [Strata on localhost](http://127.0.0.1:8787) or your private HTTPS dashboard. Enter the Strata viewer key and select **Connect**. Treat this key as an operator credential. It authorizes Azure connection changes.
 
@@ -22,7 +22,19 @@ Open [Strata on localhost](http://127.0.0.1:8787) or your private HTTPS dashboar
 2. In **Alerts → Connect Azure**, enter **Tenant ID**, **Client ID** and the **Client secret value**. Select **Verify & connect**. No installer, additional Compose file, subscription ID or Azure CLI is needed.
 3. Open **Manage Azure** to check subscription discovery, resource counts, permissions and collection times. New findings appear in the alert inbox. Update credentials and disconnect in the same dialog.
 
-The [Azure guide](AZURE.md) covers permissions, data handling and monitoring limits. The [monitoring guide](MONITORING.md) covers event forwarding, notifications and security. Compose publishes the web service on all IPv4 interfaces by default. Restrict TCP 8787 in the cloud firewall. For local-only access set `STRATA_HOST=127.0.0.1` in `.env`. Use HTTPS or an SSH tunnel for sign-in. The worker has no published ports.
+The [Azure guide](AZURE.md) covers permissions, data handling and monitoring limits. The [monitoring guide](MONITORING.md) covers event forwarding, notifications and security. Port 8787 now defaults to loopback. The Azure worker has no published ports.
+
+## Direct HTTPS on a VM
+
+For a stable public IPv4 address or DNS name, allow inbound TCP 80 for certificate validation and restrict TCP 443 to your authorized operators. Close public access to 8787. Set these values in the existing `.env` beside `compose.yaml`, replacing the example with your own address.
+
+```dotenv
+COMPOSE_PROFILES=https
+STRATA_HTTPS_HOST=203.0.113.10
+STRATA_HOST=127.0.0.1
+```
+
+Run `docker compose up -d --build --wait`. The third service, Caddy, obtains and renews a certificate automatically. Use `https://YOUR_PUBLIC_IP` or the matching DNS name after issuance. See [direct HTTPS](DEPLOYMENT.md#direct-https-on-a-vm) for verification, firewall rules and troubleshooting.
 
 ## Offline configuration tool
 

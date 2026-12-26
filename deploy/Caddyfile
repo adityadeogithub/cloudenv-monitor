@@ -1,0 +1,29 @@
+{
+	admin off
+	# Browsers omit SNI for literal IP addresses.
+	default_sni {$STRATA_HTTPS_HOST}
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$STRATA_HTTPS_HOST} {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory {
+			profile shortlived
+			disable_tlsalpn_challenge
+		}
+	}
+
+	header -Server
+	reverse_proxy strata:8787 {
+		# Forward the event stream immediately.
+		flush_interval -1
+	}
+}
+
+# Internal readiness probe only. Certificate issuance is asynchronous.
+http://:2021 {
+	bind 127.0.0.1
+	reverse_proxy /healthz strata:8787
+}
