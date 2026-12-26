@@ -5,14 +5,14 @@ const crypto = require('node:crypto');
 const read = file => fs.readFileSync('src/' + file,'utf8').replaceAll('\r\n','\n');
 const mark = read('assets/mark.svg').trim();
 const font = fs.readFileSync('src/assets/inter.woff2').toString('base64');
-const style = read('style.css').replace('__FONT__',font)+(live?read('alerts.css'):'');
+const style = read('style.css').replace('__FONT__',font)+(live?read('alerts.css')+read('azure.css'):'');
 const script = [
   '"use strict";',
   'const liveMode='+live+';',
   'const mark=' + JSON.stringify(mark) + ';',
   'const paths=' + read('assets/icons.json') + ';',
   ...['controls.js','review.js','data.js','app.js','assurance.js'].map(read),
-  live?read('alerts.js'):'',
+  live?read('alerts.js')+'\n'+read('azure.js'):'',
   'render();'
 ].join('\n');
 const digest = crypto.createHash('sha256').update(script).digest('base64');

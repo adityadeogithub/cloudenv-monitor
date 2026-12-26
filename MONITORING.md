@@ -1,6 +1,6 @@
-# Strata 3.0 · Cloud alerting
+# Strata 3.1 · Cloud alerting
 
-The Compose service runs the dashboard, a Node.js event receiver, a SQLite alert store and a webhook worker in one container. It acts on **delivered evidence**. A cloud provider or trusted relay must forward events and configuration snapshots. Running Compose alone does not watch a cloud account.
+Compose runs the Strata dashboard, receiver, SQLite store and notification worker in the `strata` service. The `azure` service polls an authorized Microsoft Azure tenant after an operator connects it in the dashboard. AWS and Google Cloud require forwarded evidence.
 
 ## 1. Start on your computer
 
@@ -14,7 +14,7 @@ docker compose exec strata node server/keys.js viewer
 
 Open [the local dashboard](http://127.0.0.1:8787). The final command prints a secret. Paste it into **Viewer key**, select **Connect**, then **Test alert**. The test writes a local simulation with no external notification. Select its row to acknowledge it. The dashboard keeps the viewer key in memory until you disconnect or reload. Treat the computer and its terminal as trusted.
 
-If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. Keep the port mapping on loopback. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the alert database and generated keys.
+If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. Compose defaults to all IPv4 interfaces. Set `STRATA_HOST=127.0.0.1` in `.env` for loopback only and keep inbound 8787 restricted. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the alert database and generated keys.
 
 The **Alerts** page is server-backed. The **Overview**, **AI security**, **Scan history** and **Rule library** pages are separate browser-side tools. They open with labeled demo data. Files you import there stay in the browser. The standalone `index.html` provides those offline tools without live alerting.
 
@@ -28,7 +28,7 @@ docker compose exec strata node server/keys.js azure
 docker compose exec strata node server/keys.js gcp
 ```
 
-The viewer key can read, acknowledge, simulate and retry notifications. Each sender key can only submit to its provider's event and configuration paths. No key grants access to your cloud. Do not enter cloud access keys or service account files into Strata.
+The viewer key can manage Azure connections, read and acknowledge alerts, simulate events and retry notifications. Give this shared operator key only to trusted administrators. Each sender key can only submit to its provider's event and configuration paths. No key grants access to your cloud. Never use cloud credentials as sender keys. Only the dedicated Connect Azure form accepts the Entra application secret.
 
 - Use a trusted gateway with verified HTTPS or a private relay in front of Strata for remote senders. Cloud services cannot reach your local loopback address. Forward only the exact ingestion routes necessary for each sender. Enforce authentication, source restrictions where supported, request size limits and rate limits. Keep the viewer routes on your private operator network.
 - Send an uncompressed JSON body with `Content-Type: application/json` and `X-Strata-Key: <provider key>` or `Authorization: Bearer <provider key>`. Do not put secrets in URLs. Use the provider's secret manager. Disable request body and authorization header logging.
@@ -55,6 +55,8 @@ Use the synthetic files under `examples/events/` to understand the required shap
 Selected successful changes include logging shutdown, changes to access policies and role trust, IAM user console login without MFA, root sign-in, access key creation and public access control changes. An approved administrative operation can also trigger an alert.
 
 ### Microsoft Azure
+
+For direct monitoring follow [Connect Azure](AZURE.md). The worker discovers subscriptions and reads supported data using a dedicated Entra application. The following forwarding instructions are optional and support additional inputs such as Entra sign-in risk. Overlapping sources can produce distinct alerts for the same incident.
 
 1. Select the relevant Microsoft Defender for Cloud and Azure Monitor alert rules. Use the common alert schema when using action groups. For Entra ID, enable the licensed risk analytics and export sign-ins with the risk level, result and event ID.
 2. Route the action group or workflow automation through a trusted Logic App or function. In its HTTP action, set POST to the Azure event path and include the Azure sender key as a secure header from Key Vault. Protect inputs and outputs in run history.
@@ -127,6 +129,8 @@ Failed attempts retry after approximately 5 seconds, 30 seconds, 2 minutes, 10 m
 - This is a single-organization pilot with a shared operator credential. No per-user audit identity, built-in SSO, tenant isolation, high availability or guaranteed detection time is included. Verify a proposed production deployment independently. Review the [enterprise guide](ENTERPRISE.md).
 
 ## 7. Later deployments
+
+The Swarm and Kubernetes examples below deploy the receiver only. Direct Azure monitoring uses the two services and private Unix sockets in the included Docker Compose deployment.
 
 Use **one replica** with durable storage that supports SQLite file locks. Do not share the SQLite file across multiple workers. For true horizontal scaling, use a shared transactional database, a distributed notification queue and a cross-instance event bus.
 

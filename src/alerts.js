@@ -22,8 +22,8 @@ function alertPage(){
     <div class="gate-form">
       <h1>Connect to alerts</h1>
       <p>Use your viewer key to open this server’s alert history and receive new events.</p>
-      <label class="field">Viewer key<input id="viewer-key" type="password" placeholder="Enter your viewer key" autocomplete="off" maxlength="128"></label>
-      <div class="login-error" id="live-error" role="alert"></div>
+      <label class="field">Viewer key<input id="viewer-key" ${secureDashboard()?'':'disabled'} type="password" placeholder="Enter your viewer key" autocomplete="off" maxlength="128"></label>
+      <div class="login-error" id="live-error" role="alert">${secureDashboard()?'':'Use HTTPS or an SSH tunnel to localhost for secure sign-in.'}</div>
       <button class="btn primary" data-live="connect">Connect ${icon('arrow-right',17)}</button>
       <div class="command-tip">Running Docker Compose locally? Get your key with
         <code>docker compose exec strata node server/keys.js viewer</code></div>
@@ -34,7 +34,7 @@ function alertPage(){
     <span>·</span><span>${d.threshold?'Webhook from '+d.threshold.toLowerCase():'Webhook off'}</span>`;
   const actions=`<button class="btn" data-live="notify">${icon(notifications?'check':'monitor',16)}${notifications?'Notifications on':'Browser alerts'}</button>
     <button class="btn primary" data-live="test">${icon('flask-conical',17)}Test alert</button>`;
-  return heading('Cloud alerts',status,actions)+
+  return heading('Cloud alerts',status,actions)+azureBanner()+
     `<div class="ai-cards feed-cards">${['aws','azure','gcp'].map(id=>{
       const latest=d.feeds.filter(f=>f.provider===id).sort((a,b)=>b.received-a.received)[0];
       return `<button class="card feed ${originFilter===id?'picked':''}" data-live="source" data-id="${id}">
@@ -65,7 +65,7 @@ function alertPage(){
     <p class="feed-note">${icon('info',15)}Connected means the dashboard is receiving updates from Strata. Verify cloud delivery separately in each provider.</p>`;
 }
 function setupDialog(){
-  modal('Connect your cloud',`<p class="intro">Forward selected alerts and audit events through a trusted HTTPS endpoint. The local test checks this server only.</p>
+  modal('Connect your cloud',`<p class="intro">For Azure, use Connect Azure on the Alerts page. You can also forward events from your providers through a trusted HTTPS endpoint.</p>
     ${Object.entries({aws:'EventBridge · GuardDuty, Security Hub or CloudTrail',azure:'Azure Monitor, Defender for Cloud or Activity Log',gcp:'Security Command Center or Cloud Audit Logs'}).map(([id,title])=>
       `<div class="provider-help">${channel(id)}<p>${title}</p><code>POST /api/events/${id}</code></div>`).join('')}
     <p class="hint">Use the matching provider key in the X-Strata-Key header. Never share the viewer key with a sender. See MONITORING.md for HTTPS routing, configuration snapshots and notifications.</p>
@@ -90,6 +90,7 @@ function paintLive(){
   else updateBadge();
 }
 function disconnect(){
+  resetAzure();
   session?.abort();
   session=null;viewer='';liveData=null;liveStatus='Disconnected';notifications=false;
   queueState='open';originFilter='';cursors=[0];again=false;
@@ -159,6 +160,10 @@ async function listenLive(current){
 }
 async function connectLive(){
   if(viewer)return;
+  if(!secureDashboard()) {
+    byId('live-error').textContent='Use HTTPS or an SSH tunnel to localhost before entering your key.';
+    return;
+  }
   viewer=byId('viewer-key').value.trim();
   if(!viewer){byId('live-error').textContent='Enter the viewer key.';return}
   session=new AbortController();
@@ -166,7 +171,7 @@ async function connectLive(){
   try{
     const data=await (await requestLive('alerts?state=open')).json();
     if(current!==session)return;
-    liveData=data;liveStatus='Connecting';paintLive();listenLive(current);
+    liveData=data;liveStatus='Connecting';paintLive();listenLive(current);refreshAzure();
   }catch(e){
     if(current!==session)return;
     disconnect();if(byId('live-error'))byId('live-error').textContent=e.message;

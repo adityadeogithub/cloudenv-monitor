@@ -1,12 +1,14 @@
 # Deploy Strata on a Linux cloud server
 
-Use this guide on an AWS EC2 instance, Azure VM, Google Compute Engine VM or another Linux host that supports Docker. A single container runs the dashboard, event API and notification worker. SQLite and the generated keys live in the Compose volume named `strata_alerts`. A fresh server starts with an empty inbox.
+Use this guide on an AWS EC2 instance, Azure VM, Google Compute Engine VM or another Linux host that supports Docker. Compose starts the web/API service and a separate Azure collection service. SQLite and the generated keys live in the Compose volume named `strata_alerts`. A fresh server starts with an empty inbox.
 
 ## 1. Prepare the server
 
 - Install Git, curl, [Docker Engine and the Docker Compose plugin](https://docs.docker.com/engine/install/). Use a supported Linux image and an account authorized to run Docker.
 - Allow SSH from your administration network. Leave TCP 8787 closed to the public internet. The server needs outbound access to GitHub and the Docker registry to clone and build. It also needs access to your HTTPS receiver if notifications are enabled.
 - For a private repository, configure GitHub access on the server. A repository-specific [read-only deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys#deploy-keys) is sufficient for cloning over SSH. Keep the private key outside the project. Avoid embedding credentials in command lines or clone URLs.
+
+Compose preserves the public IPv4 binding on port 8787. Limit it in the cloud firewall or set `STRATA_HOST=127.0.0.1` in `.env` to publish only on loopback. The dashboard requires localhost or HTTPS for credentials. A reverse proxy must preserve the original Host header and support streaming. The worker opens no TCP port.
 
 Check the prerequisites on the server.
 
@@ -40,7 +42,7 @@ docker compose ps
 curl --fail --silent --show-error http://127.0.0.1:8787/healthz
 ```
 
-Expect a healthy service and `{"ok":true}`. The health check verifies the API and storage. Verify cloud event delivery separately.
+Expect two healthy services and `{"ok":true}`. The health check verifies the API and storage. Verify cloud event delivery separately.
 
 Optional settings are listed in [.env.example](.env.example). To change defaults, copy it to `.env` before starting or edit your existing `.env` and run the Compose command again. If you change `STRATA_PORT`, adjust the server-side port in the health check and SSH tunnel.
 
@@ -62,6 +64,8 @@ Visit [the dashboard](http://127.0.0.1:8787) on your computer. Enter the key and
 
 ## 4. Enable real cloud alerts
 
+For Azure, choose **Alerts → Connect Azure**. Follow [the three-field connection guide](AZURE.md). This option only needs outbound HTTPS. No agent installation on the customer’s cloud resources is required.
+
 The local test does not check a cloud provider. Use the [monitoring guide](MONITORING.md) to set up a protected gateway, separate sender keys and authenticated forwarding. Expose only the necessary ingestion paths through HTTPS. Keep the operator interface private.
 
 | Source | Event path | Starter files |
@@ -73,6 +77,8 @@ The local test does not check a cloud provider. Use the [monitoring guide](MONIT
 Verify one provider-generated test end to end for each connected source. Monitor failed deliveries and source configuration separately. For alerts while the browser is closed, configure [HTTPS webhook delivery](MONITORING.md#5-deliver-notifications-when-the-dashboard-is-closed). Keep both Compose files on future updates if you enable that option.
 
 ## 5. Operate and update
+
+When updating from 3.0, use the current project directory and Compose project name to retain the alert database. The new Compose file adds the worker automatically. Azure users should back up `azure_data` and `azure_keys` separately with encryption and access controls. The temporary `azure_ipc` volume needs no backup. See [Azure operations](AZURE.md).
 
 Before an update, record the current commit and take a protected, consistent backup of the alert volume. A stopped-service volume snapshot includes the SQLite files and generated keys. Treat it as sensitive. Also back up externally managed secrets separately. Use a maintenance window and configure sender retries during restarts.
 
@@ -87,7 +93,7 @@ docker compose ps
 
 | Task | Command |
 | --- | --- |
-| Check logs | `docker compose logs --tail 100 strata` |
+| Check logs | `docker compose logs --tail 100 strata azure` |
 | Restart | `docker compose restart strata` |
 | Stop temporarily | `docker compose stop` |
 | Resume | `docker compose start` |

@@ -1,22 +1,47 @@
 name: strata
+x-runtime: &runtime
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 96
+  stop_grace_period: 20s
+
 services:
   strata:
-    image: strata:3.0.0
-    build: .
-    restart: unless-stopped
-    init: true
+    <<: *runtime
+    image: strata:3.1.0
+    build:
+      context: .
+      target: web
     ports:
-      - "0.0.0.0:8787:8787"
+      - "${STRATA_HOST:-0.0.0.0}:${STRATA_PORT:-8787}:8787"
     volumes:
       - alerts:/data
+      - azure_ipc:/run/strata
     environment:
+      STRATA_AZURE_IPC: /run/strata
       STRATA_RETENTION_DAYS: "${STRATA_RETENTION_DAYS:-30}"
       STRATA_MIN_SEVERITY: "${STRATA_MIN_SEVERITY:-High}"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    pids_limit: 96
-    stop_grace_period: 20s
+  azure:
+    <<: *runtime
+    image: strata-azure:3.1.0
+    build:
+      context: .
+      target: azure
+    depends_on:
+      strata:
+        condition: service_healthy
+    environment:
+      STRATA_AZURE_IPC: /run/strata
+    volumes:
+      - azure_ipc:/run/strata
+      - azure_data:/azure-data
+      - azure_keys:/azure-keys
 volumes:
   alerts:
+  azure_ipc:
+  azure_data:
+  azure_keys:

@@ -16,8 +16,7 @@ function json(res,status,value){
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});
   res.end(JSON.stringify(value));
 }
-function read(req){
-  const max=1024*1024;
+function read(req,max=1024*1024){
   return new Promise((resolve,reject)=>{
     if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return reject(415);
     if(req.headers['content-encoding']||Number(req.headers['content-length'])>max)return reject(413);
@@ -36,7 +35,15 @@ function read(req){
     });
   });
 }
-function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30}){
+const ipc=require('./azure-ipc');
+function trustedOrigin(req) {
+  try {
+    const origin=new URL(req.headers.origin);
+    return origin.host===req.headers.host &&
+      (origin.protocol==='https:' || (origin.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(origin.hostname)));
+  }catch{return false}
+}
+function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30,azureDir=null}){
   if(!Number.isInteger(days)||days<1||days>3650)throw Error('Invalid alert retention');
   const store=openStore(path.join(dir,'alerts.sqlite'),hook?.threshold);
   const clients=new Set();
@@ -59,6 +66,19 @@ function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30}){
       }
     })().catch(()=>console.error('Notification queue error')).finally(()=>{working=null});
   }
+  function ingestPayload(role,kind,payload){
+    let events;
+    try{events=kind==='config'?configuration(role,payload):normalize(role,payload)}
+    catch{return {status:422,body:{error:'Unsupported payload. Check the provider, required fields and batch size.'}}}
+    const ids=store.put(role,kind,events);
+    broadcast(ids.length?'alert':'refresh',ids.at(-1));
+    if(ids.length)deliver();
+    return {status:200,body:{accepted:true,created:ids.length,duplicates:events.length-ids.length}};
+  }
+  const ready=azureDir?ipc.listen(azureDir,'ingest',(method,route,data)=>{
+    if(method!=='POST'||!['/config','/events'].includes(route))return {status:404,body:{}};
+    return ingestPayload('azure',route.slice(1),data);
+  }):Promise.resolve(null);
   function expire(){if(store.expire(Date.now()-days*86400000))broadcast()}
   expire();
   const timers=[setInterval(()=>broadcast('heartbeat'),15000),setInterval(expire,3600000),setInterval(deliver,1000)];
@@ -81,15 +101,21 @@ function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30}){
       const role=ingest?ingest[2]:'viewer';
       const token=req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1]||(ingest?req.headers['x-strata-key']:'')||'';
       if(!same(token,keys[role]))return fail(401,'Invalid access key');
+      if(p==='/api/azure'){
+        if(!azureDir)return fail(503,'Start the Azure worker using the included Compose file.');
+        if(!['GET','POST','DELETE'].includes(req.method))return fail(405,'Unsupported request');
+        if(req.method!=='GET' && !trustedOrigin(req))
+          return fail(403,'Use the dashboard on HTTPS or localhost. The proxy must preserve the Host header.');
+        const data=req.method==='POST'?await read(req,16384):null;
+        try {
+          const result=await ipc.call(azureDir,'worker',req.method,'/connection',data,
+            AbortSignal.timeout(req.method==='POST'?60000:5000));
+          return json(res,result.status,result.body);
+        } catch{return fail(503,'Cannot reach the Azure worker. Check its Compose status.')}
+      }
       if(ingest && req.method==='POST'){
-        const payload=await read(req);
-        let events;
-        try{events=ingest[1]==='config'?configuration(role,payload):normalize(role,payload)}
-        catch{return fail(422,'Unsupported payload. Check the provider, required fields and batch size.')}
-        const ids=store.put(role,ingest[1],events);
-        broadcast(ids.length?'alert':'refresh',ids.at(-1));
-        if(ids.length)deliver();
-        return json(res,200,{accepted:true,created:ids.length,duplicates:events.length-ids.length});
+        const result=ingestPayload(role,ingest[1],await read(req));
+        return json(res,result.status,result.body);
       }
       if(ingest)return fail(405,'POST required');
       if(req.method==='GET' && p==='/api/stream'){
@@ -127,9 +153,11 @@ function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30}){
       return fail(500,'Service error');
     }
   });
-  return {server,async close(){
+  return {server,ready,async close(){
     stopping=true;
     timers.forEach(clearInterval);
+    const stopIpc=await ready;
+    if(stopIpc)await stopIpc();
     for(const client of clients) client.end();
     await new Promise(resolve=>server.close(resolve));
     await working;
@@ -144,8 +172,8 @@ if(require.main===module){
   let hook;
   try{hook=webhook(secret('STRATA_WEBHOOK_URL'),process.env.STRATA_MIN_SEVERITY||'High')}
   catch{throw Error('Check notification URL and severity configuration')}
-  const service=createServer({dir,html,hook,days:Number(process.env.STRATA_RETENTION_DAYS||30)});
-  service.server.listen(8787,process.env.STRATA_BIND||'127.0.0.1',()=>console.log('Strata ready on port 8787. HTTPS notifications '+(hook?'enabled':'disabled')+'.'));
+  const service=createServer({dir,html,hook,azureDir:process.env.STRATA_AZURE_IPC,days:Number(process.env.STRATA_RETENTION_DAYS||30)});
+  service.ready.then(()=>service.server.listen(8787,process.env.STRATA_BIND||'127.0.0.1',()=>console.log('Strata ready on port 8787. HTTPS notifications '+(hook?'enabled':'disabled')+'.')));
   const shutdown=()=>service.close().then(()=>process.exit(0));
   process.once('SIGTERM',shutdown);
   process.once('SIGINT',shutdown);

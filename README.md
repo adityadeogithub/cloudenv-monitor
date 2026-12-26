@@ -1,7 +1,5 @@
 # cloudenv-monitor
-This repo contains the code of Cloud Security.
-
-**Strata 3.0** reviews cloud configurations and receives security alerts from AWS, Microsoft Azure and Google Cloud.
+**Strata 3.1** monitors one Azure tenant directly and receives forwarded AWS, Azure and Google Cloud events. Docker Compose starts the dashboard and the Azure worker together.
 
 ## Start the live alert service
 
@@ -16,9 +14,15 @@ docker compose exec strata node server/keys.js viewer
 
 If you already cloned the repository or extracted the archive, run the Docker commands from its root. For a remote server, [open an SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) first.
 
-Open [Strata on localhost](http://127.0.0.1:8787), enter the private viewer key and select **Test alert**. The [monitoring guide](MONITORING.md) explains cloud sender keys, HTTPS forwarding, alert notifications, storage, Swarm and Kubernetes. Until a cloud provider or trusted relay is connected, only locally submitted events can appear. The server never logs in to your cloud accounts.
+Open [Strata on localhost](http://127.0.0.1:8787) or your private HTTPS dashboard. Enter the Strata viewer key and select **Connect**. Treat this key as an operator credential. It authorizes Azure connection changes.
 
-The [Dockerfile](Dockerfile) builds a non-root container serving both the frontend and API. [Compose](compose.yaml) binds it to the local machine. Start with the supplied synthetic inputs before using real data.
+## Connect Azure
+
+1. In Microsoft Entra, use a dedicated app registration. Grant its enterprise application **Reader** on the management group or subscriptions approved for monitoring.
+2. In **Alerts → Connect Azure**, enter **Tenant ID**, **Client ID** and the **Client secret value**. Select **Verify & connect**. No installer, additional Compose file, subscription ID or Azure CLI is needed.
+3. Open **Manage Azure** to check subscription discovery, resource counts, permissions and collection times. New findings appear in the alert inbox. Update credentials and disconnect in the same dialog.
+
+The [Azure guide](AZURE.md) covers permissions, data handling and monitoring limits. The [monitoring guide](MONITORING.md) covers event forwarding, notifications and security. Compose publishes the web service on all IPv4 interfaces by default. Restrict TCP 8787 in the cloud firewall. For local-only access set `STRATA_HOST=127.0.0.1` in `.env`. Use HTTPS or an SSH tunnel for sign-in. The worker has no published ports.
 
 ## Offline configuration tool
 

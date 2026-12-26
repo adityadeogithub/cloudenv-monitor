@@ -1,0 +1,30 @@
+.az-banner,.az-info{display:flex;align-items:center;gap:15px;padding:16px 19px;border:1px solid #d4def9;border-radius:13px;background:linear-gradient(105deg,#edf3ff,#f7f9ff);margin-bottom:18px}
+.az-logo{display:grid;place-items:center;border-radius:11px;border:1px solid #dce6f8;background:white;width:42px;height:42px;flex:none}
+.az-logo .provider-logo,.az-info>.provider-logo{transform:scale(1.18)}
+.az-copy{flex:1;min-width:0;line-height:1.55}
+.az-copy b,.az-info b,.az-line b{font-weight:610}
+.az-copy small{display:block;color:#536381;font-size:13px;margin-top:2px}
+.az-chip{display:inline-block;margin-left:10px;padding:1px 8px;background:#d9f5e9;color:#08734c;font-size:11px;font-weight:640;border-radius:6px}
+.az-chip.warn,.az-warning{color:#8a5201;background:#fff2d9}
+.az-info{font-size:13px;padding:14px 17px;margin-top:6px;line-height:1.6}
+.azure-dialog{width:min(512px,95vw)}
+.azure-dialog.az-wide{width:min(640px,96vw)}
+.azure-dialog input{width:100%}
+.azure-dialog .login-error{line-height:1.5;font-size:13px;margin-top:12px}
+.az-sub{border:1px solid var(--line);border-radius:9px;overflow:hidden;font-size:12.5px;margin:10px 0}
+.az-sub summary{background:#f5f7fb;font-weight:600;cursor:pointer;padding:13px}
+.az-line,.az-type{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #edf0f7;padding:10px 13px;line-height:1.5}
+.az-line span{text-align:right;color:var(--muted)}
+.az-line span.az-failed,.azure-dialog .az-remove{color:#b32941}
+.az-warning{border-radius:8px;padding:11px 13px;font-size:13px}
+.az-type{font-size:12px;background:#fbfcff;color:var(--mid)}
+.az-remove{margin-right:auto}
+@media(max-width:675px){
+  .az-banner{gap:11px;flex-wrap:wrap;padding:14px}
+  .az-copy small{font-size:12px}
+  .az-banner .btn{width:100%;height:36px}
+  .azure-dialog .modal-footer{gap:8px;flex-wrap:wrap}
+  .azure-dialog .modal-footer .btn{font-size:12px;padding:0 11px}
+  .az-line{flex-direction:column;gap:3px}
+  .az-line span{text-align:left}
+}
