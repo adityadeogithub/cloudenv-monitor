@@ -7,5 +7,6 @@
 !src/*.js
 !src/*.css
 !src/template.html
+!src/login.html
 !src/assets/
 !src/assets/**

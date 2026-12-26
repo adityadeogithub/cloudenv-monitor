@@ -9,13 +9,13 @@ def key(role):
 
 base='http://127.0.0.1:'+os.getenv('STRATA_PORT','8787')
 client=build_opener(ProxyHandler({}))
-keys={r:key(r) for r in ['viewer','aws','azure','gcp']}
-def call(path,role='viewer',payload=None):
+def call(path,role,payload):
     headers={'Authorization':'Bearer '+keys[role],'Content-Type':'application/json'}
     req=Request(base+'/api/'+path,data=json.dumps(payload).encode() if payload else None,headers=headers)
     return json.load(client.open(req,timeout=10))
-if call('alerts')['threshold'] is not None:
-    raise RuntimeError('Use an isolated Compose deployment with notifications off')
+if not os.getenv('COMPOSE_PROJECT_NAME','').startswith('strataauth'):
+    raise RuntimeError('Use a fresh, isolated strataauth test project with notifications disabled')
+keys={r:key(r) for r in ['viewer','aws','azure','gcp']}
 run=uuid.uuid4().hex[:10]
 def screenshot(name):
     if '--screens' in sys.argv:
@@ -32,10 +32,13 @@ with sync_playwright() as p:
     get=page.locator
     page.evaluate('document.fonts.ready')
     screenshot('gate')
-    get('#viewer-key').fill(keys['viewer'])
-    get('[data-live="connect"]').click()
+    get('#setup-key').fill(keys['viewer'])
+    get('#username').fill('test.'+run)
+    get('#password').fill(uuid.uuid4().hex)
+    get('#submit').click()
     get('.stream-state.on').wait_for()
     assert get('.feed').count()==3
+    assert page.request.get(base+'/api/alerts').json()['threshold'] is None
     print('Authenticated and connected to stream')
     for role,field in [('aws','detail'),('azure','data'),('gcp','finding')]:
         data=json.loads(Path('examples/events/'+role+'.json').read_text())
@@ -75,8 +78,8 @@ with sync_playwright() as p:
     get('nav [data-val=overview]').click()
     assert get('#count').inner_text()=='32'
     get('nav [data-val=alerts]').click()
-    get('[data-live=disconnect]').click()
-    assert get('#viewer-key').is_visible()
+    get('[data-live=logout]').click()
+    get('#username').wait_for()
     assert not errors,errors
     assert page.evaluate('!localStorage.length && !sessionStorage.length')
     print('Deduplication, configuration, test event, acknowledgement, filters and responsive UI passed')

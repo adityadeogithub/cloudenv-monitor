@@ -1,4 +1,4 @@
-# Strata 3.1 · Cloud alerting
+# Strata 3.2 · Cloud alerting
 
 Compose runs the Strata dashboard, receiver, SQLite store and notification worker in the `strata` service. The `azure` service polls an authorized Microsoft Azure tenant after an operator connects it in the dashboard. AWS and Google Cloud require forwarded evidence.
 
@@ -9,12 +9,11 @@ Use Docker Compose v2 from the Git checkout or extracted archive. For remote acc
 ```sh
 docker compose up --build -d --wait
 docker compose ps
-docker compose exec strata node server/keys.js viewer
 ```
 
-Open [the local dashboard](http://127.0.0.1:8787). The final command prints a secret. Paste it into **Viewer key**, select **Connect**, then **Test alert**. The test writes a local simulation with no external notification. Select its row to acknowledge it. The dashboard keeps the viewer key in memory until you disconnect or reload. Treat the computer and its terminal as trusted.
+Open [the local dashboard](http://127.0.0.1:8787). Follow [dashboard sign-in](DEPLOYMENT.md#dashboard-sign-in) to create the account once or sign in with your username and password. Select **Test alert** to write a local simulation with no external notification. Select its row to acknowledge it.
 
-If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. The web service defaults to loopback. For remote access, use the [HTTPS service](DEPLOYMENT.md#direct-https-on-a-vm) or SSH. Keep inbound 8787 closed. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the alert database and generated keys.
+If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. The web service defaults to loopback. For remote access, use the [HTTPS service](DEPLOYMENT.md#direct-https-on-a-vm) or SSH. Keep inbound 8787 closed. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the account, alert database and generated keys.
 
 The **Alerts** page is server-backed. The **Overview**, **AI security**, **Scan history** and **Rule library** pages are separate browser-side tools. They open with labeled demo data. Files you import there stay in the browser. The standalone `index.html` provides those offline tools without live alerting.
 
@@ -28,12 +27,12 @@ docker compose exec strata node server/keys.js azure
 docker compose exec strata node server/keys.js gcp
 ```
 
-The viewer key can manage Azure connections, read and acknowledge alerts, simulate events and retry notifications. Give this shared operator key only to trusted administrators. Each sender key can only submit to its provider's event and configuration paths. No key grants access to your cloud. Never use cloud credentials as sender keys. Only the dedicated Connect Azure form accepts the Entra application secret.
+The dashboard administrator can manage Azure connections, read and acknowledge alerts, simulate events and retry notifications. Protect this account. Version 3.2 replaces viewer-key authorization on dashboard APIs with sessions. The viewer key works only for initial setup. Each sender key can only submit to its provider's event and configuration paths. No key grants access to your cloud. Never use cloud credentials as sender keys. Only the dedicated Connect Azure form accepts the Entra application secret.
 
-- Use a trusted gateway with verified HTTPS or a private relay in front of Strata for remote senders. Cloud services cannot reach your local loopback address. Forward only the exact ingestion routes necessary for each sender. Enforce authentication, source restrictions where supported, request size limits and rate limits. Keep the viewer routes on your private operator network.
+- Use a trusted gateway with verified HTTPS or a private relay in front of Strata for remote senders. Cloud services cannot reach your local loopback address. Forward only the exact ingestion routes necessary for each sender. Enforce authentication, source restrictions where supported, request size limits and rate limits. Keep the dashboard routes on your private operator network.
 - Send an uncompressed JSON body with `Content-Type: application/json` and `X-Strata-Key: <provider key>` or `Authorization: Bearer <provider key>`. Do not put secrets in URLs. Use the provider's secret manager. Disable request body and authorization header logging.
 - The receiver authenticates the key holder. It does not validate a cloud identity or vendor signature itself. An approved relay must validate the origin of any events it accepts. A compromised sender key could create false records.
-- Use TLS for browser traffic outside localhost. The browser stream at `GET /api/stream` uses an Authorization header, a 15-second heartbeat and server-sent events. Turn off proxy buffering and use an idle timeout above 45 seconds. Use a dedicated origin and restrict the operator interface behind enterprise identity controls.
+- Use TLS for browser traffic outside localhost. The browser stream at `GET /api/stream` uses an HttpOnly, SameSite=Strict session cookie, a 15-second heartbeat and server-sent events. Preserve the original Host and Origin headers through the proxy. Disable cookie and request body logging. Turn off proxy buffering and use an idle timeout above 45 seconds. Use a dedicated origin and restrict the operator interface behind enterprise identity controls.
 
 ## 3. Route security events
 
@@ -125,8 +124,8 @@ Failed attempts retry after approximately 5 seconds, 30 seconds, 2 minutes, 10 m
 - The UI shows the last accepted delivery per provider, including retries and recognized events with no finding. A connected stream only confirms the browser connection. Independently monitor provider rules, forwarding failures, delivery timestamps, service health, disk capacity and end-to-end canaries. Configure out-of-band failure notifications. A quiet feed may mean telemetry stopped.
 - Check `GET /healthz` for process and database availability. This endpoint does not test external services. The server permits 100 simultaneous streams. The initial webhook worker processes notifications sequentially. Burst traffic and slow receivers can increase latency.
 - Keep alerts for 30 days by default. Set `STRATA_RETENTION_DAYS` from 1 to 3650. Expiry runs on startup and hourly. It removes acknowledged, open and queued records alike. The inbox stores projected fields including titles, resource identifiers, source record IDs and timestamps. Sensitive metadata can appear in these fields. Use encrypted storage, controlled backups and tested restore procedures. Raw incoming documents are not saved by the application.
-- The data volume holds the SQLite file and four generated plaintext key files. Restrict Docker and volume access. For managed secrets, configure distinct `STRATA_VIEWER_KEY_FILE`, `STRATA_AWS_KEY_FILE`, `STRATA_AZURE_KEY_FILE`, `STRATA_GCP_KEY_FILE` paths readable by the container. Use 32 random bytes encoded as hex for each. Rotate by updating the secret, restarting the service and reconfiguring its sender. Keep mounted keys in place to avoid fallback to generated files.
-- This is a single-organization pilot with a shared operator credential. No per-user audit identity, built-in SSO, tenant isolation, high availability or guaranteed detection time is included. Verify a proposed production deployment independently. Review the [enterprise guide](ENTERPRISE.md).
+- The data volume holds the alerts database, `account.sqlite` and four generated plaintext key files by default. The account database stores a salted scrypt password hash and session token digests. The server allows up to 20 sessions and blocks sign-in for 30 seconds after five failed attempts. Use a gateway rate limit as well. Restrict Docker and volume access. For managed secrets, configure distinct `STRATA_VIEWER_KEY_FILE`, `STRATA_AWS_KEY_FILE`, `STRATA_AZURE_KEY_FILE`, `STRATA_GCP_KEY_FILE` paths readable by the container. Use 32 random bytes encoded as hex for each. Rotate sender keys by updating the secret, restarting the service and reconfiguring its sender. Changing the viewer key cannot reset the account. Use [account recovery](DEPLOYMENT.md#account-recovery) for that. Keep mounted keys in place to avoid fallback to generated files.
+- This is a single-organization pilot with one administrator account. No per-user audit identity, built-in SSO, tenant isolation, high availability or guaranteed detection time is included. Verify a proposed production deployment independently. Review the [enterprise guide](ENTERPRISE.md).
 
 ## 7. Later deployments
 
@@ -136,6 +135,6 @@ Use **one replica** with durable storage that supports SQLite file locks. Do not
 
 **Docker Swarm.** [The example stack](deploy/swarm.yaml) has no public port. Replace the image reference with an immutable image available to your cluster. Label exactly one persistent worker `strata_store=true`. Use `docker stack deploy -c deploy/swarm.yaml strata` from a manager. Attach your authenticated TLS gateway to the stack's monitoring network. Node-local volume recovery needs a backup and a deliberate restore on replacement hardware.
 
-**Kubernetes.** [The manifest](deploy/kubernetes.yaml) creates a single-replica Deployment, a 2 GiB persistent volume claim and a ClusterIP service. Set the image reference and a suitable storage class, then use `kubectl apply -f deploy/kubernetes.yaml` in the intended namespace. For local review use `kubectl port-forward service/strata 8787:8787` and retrieve the viewer key privately with `kubectl exec deployment/strata -- node server/keys.js viewer`. Restrict pod access with network policies and configure a separate controlled HTTPS route for ingestion.
+**Kubernetes.** [The manifest](deploy/kubernetes.yaml) creates a single-replica Deployment, a 2 GiB persistent volume claim and a ClusterIP service. Set the image reference and a suitable storage class, then use `kubectl apply -f deploy/kubernetes.yaml` in the intended namespace. For local review use `kubectl port-forward service/strata 8787:8787` and, only for initial setup, retrieve the viewer key privately with `kubectl exec deployment/strata -- node server/keys.js viewer`. Restrict pod access with network policies and configure a separate controlled HTTPS route for ingestion.
 
 Both templates use their own storage. Existing Compose data and keys do not move automatically. These examples are starting points for a cluster administrator. They have not been deployed to a live cluster.

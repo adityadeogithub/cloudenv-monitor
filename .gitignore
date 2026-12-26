@@ -25,6 +25,7 @@ strata-demo-report-*
 
 # Generated outputs and development files
 /dashboard.html
+/login.html
 *.zip
 *.bundle
 scratch/

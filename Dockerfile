@@ -19,7 +19,7 @@ CMD ["node","server/azure-worker.js"]
 FROM base AS web
 ENV STRATA_DATA=/data STRATA_BIND=0.0.0.0
 RUN mkdir /data && chown node:node /data && chmod 0700 /data
-COPY --from=builder --chown=node:node /build/dashboard.html ./
+COPY --from=builder --chown=node:node /build/dashboard.html /build/login.html ./
 COPY --chown=node:node src/review.js src/controls.js ./src/
 COPY --chown=node:node server/ ./server/
 USER 1000:1000

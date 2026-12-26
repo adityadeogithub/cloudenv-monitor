@@ -33,7 +33,8 @@ async function fixture(){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strata-azure-'));
   const keys=loadKeys(dir);
   const html=fs.existsSync('dashboard.html')?fs.readFileSync('dashboard.html'):'test';
-  const service=createServer({keys,dir,html,azureDir:dir});
+  const loginHtml=fs.existsSync('login.html')?fs.readFileSync('login.html','utf8'):'login';
+  const service=createServer({keys,dir,html,loginHtml,azureDir:dir});
   await service.ready;
   await new Promise(r=>service.server.listen(0,'127.0.0.1',r));
   const base='http://127.0.0.1:'+service.server.address().port;

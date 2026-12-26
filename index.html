@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src 'sha256-HgXx8xkG5y9vZhblk2peEtuI8Xjlprt04+luQcAZTRA='; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; script-src 'sha256-cxJCyv9+XiilnhRIEqe+QU3toDzLTJKugKQEq5l3A5A='; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Strata · Security overview</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDAgNDIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxkZWZzPgogIDxsaW5lYXJHcmFkaWVudCBpZD0idG9wIiB4MT0iNSIgeTE9IjIiIHgyPSIyOSIgeTI9IjIyIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHN0b3Agc3RvcC1jb2xvcj0iIzc2OTVmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQzNDRmNyIvPjwvbGluZWFyR3JhZGllbnQ+CiAgPGxpbmVhckdyYWRpZW50IGlkPSJiYXNlIiB4MT0iMyIgeTE9IjEyIiB4Mj0iMzgiIHkyPSIyOCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIHN0b3AtY29sb3I9IiMzZTY4ZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMzMDJhZDIiLz48L2xpbmVhckdyYWRpZW50Pgo8L2RlZnM+CjxwYXRoIGQ9Ik0yIDIzLjYgMTguOCAzM2EyLjQgMi40IDAgMCAwIDIuNCAwTDM4IDIzLjZ2NC45YzAgMS4yLS42IDIuMi0xLjYgMi44TDIxLjUgNDBhMyAzIDAgMCAxLTMgMEwzLjYgMzEuM0EzLjIgMy4yIDAgMCAxIDIgMjguNVoiIGZpbGw9InVybCgjYmFzZSkiLz4KPHBhdGggZD0iTTIgMTMuNyAxOC44IDIzYTIuNCAyLjQgMCAwIDAgMi40IDBMMzggMTMuN3Y2LjhsLTE2LjggOS40YTIuNCAyLjQgMCAwIDEtMi40IDBMMiAyMC41WiIgZmlsbD0idXJsKCNiYXNlKSIvPgo8cGF0aCBkPSJNMTguNSAxLjZhMyAzIDAgMCAxIDMgMEwzNyAxMC41IDIxLjIgMTkuNWEyLjQgMi40IDAgMCAxLTIuNCAwTDMgMTAuNVoiIGZpbGw9InVybCgjdG9wKSIvPgo8L3N2Zz4=">
@@ -1356,6 +1356,7 @@ function render() {
       <button class="workspace" title="Switch scans" data-action="menu" data-val="workspace" aria-haspopup="true" aria-expanded="false">
         <span class="profile">${icon(active.demo?'layers':'shield-check',18)}</span><span class="crop">${esc(active.name)}</span>${icon('chevron-down',15)}
       </button>`}
+      ${liveMode?signOutTool():''}
     </div>
   </div>`;
   main.className='container';

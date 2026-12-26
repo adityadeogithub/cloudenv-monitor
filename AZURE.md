@@ -1,6 +1,6 @@
 # Connect Azure in Strata
 
-Start both services with `docker compose up -d --build --wait`. Existing installations keep the same alert volume and viewer key when the Compose project name stays the same. Retire any separate Azure polling connector to avoid duplicate work.
+Start both services with `docker compose up -d --build --wait`. Keep the existing project name and volumes to retain the account, alerts and Azure configuration. Retire any separate Azure polling connector to avoid duplicate work.
 
 ## Customer permissions
 
@@ -10,7 +10,7 @@ In Azure **Access control (IAM)** grant the corresponding enterprise application
 
 ## Dashboard
 
-1. Use the [built-in HTTPS proxy](DEPLOYMENT.md#direct-https-on-a-vm), a private HTTPS endpoint or [SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) to localhost. Keep inbound 8787 restricted. Use the existing Strata viewer key to sign in. Retrieve it in a trusted terminal with `docker compose exec strata node server/keys.js viewer` if needed.
+1. Use the [built-in HTTPS proxy](DEPLOYMENT.md#direct-https-on-a-vm), a private HTTPS endpoint or [SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) to localhost. Keep inbound 8787 restricted. Use your Strata username and password. For a new account or the first upgrade from viewer-key access, follow [dashboard sign-in](DEPLOYMENT.md#dashboard-sign-in).
 2. Choose **Alerts → Connect Azure**, enter the three values and select **Verify & connect**. The worker tests authentication and subscription discovery before saving. Keep credentials out of messages, logs, shell arguments, source control and configuration exports.
 3. Open **Manage Azure**. Check the discovered subscriptions and individual results. Review any failed checks. A successful login alone cannot establish coverage. A 401 from Entra can indicate a wrong secret value, expired secret or incorrect ID. For an empty list or 403, check IAM scope and allow time for role propagation. Some services require provider registration, enabled plans or additional permissions.
 4. Compare a known Azure event with the alert inbox. The dashboard’s local simulation does not test Azure. Set up [webhook notifications](MONITORING.md#5-deliver-notifications-when-the-dashboard-is-closed) if alerts must reach staff while the dashboard is closed.
@@ -35,11 +35,11 @@ Polling adds delay. [Microsoft documents a typical 3–20 minute Activity Log de
 
 ## Service and data boundaries
 
-The `strata` service serves the browser, checks the operator key and stores findings. The `azure` service handles OAuth client credentials and reads Azure public cloud via outbound HTTPS to `login.microsoftonline.com` and `management.azure.com`. The two services exchange commands and findings through dedicated Unix sockets in `azure_ipc`. No Azure sender key or additional public port is needed. No secret is returned by the status API.
+The `strata` service serves the browser, verifies the administrator session and stores findings. The `azure` service handles OAuth client credentials and reads Azure public cloud via outbound HTTPS to `login.microsoftonline.com` and `management.azure.com`. The two services exchange commands and findings through dedicated Unix sockets in `azure_ipc`. No Azure sender key or additional public port is needed. No secret is returned by the status API.
 
 The worker stores the connection encrypted with AES-256-GCM in `azure_data`. A separate `azure_keys` volume holds a generated encryption key. A host administrator with both volumes can decrypt the connection. Protect and back up the two volumes separately. For an externally managed key, mount a file containing 64 random hexadecimal characters into the worker and set `STRATA_AZURE_MASTER_KEY_FILE` to its path before first use. Losing or changing the key without migrating the data prevents recovery. Avoid logging request bodies at the proxy.
 
-This is a single-tenant pilot. Anyone with the shared Strata viewer key can manage the Azure connection. Use separate stacks, storage, operator access, keys and notifications for separate customers. Do not reuse an existing customer’s alert database. The worker health check verifies its local API. Inspect the dashboard for actual Azure feed health. Service logs are available with `docker compose logs --tail 100 strata azure`.
+This is a single-tenant pilot. The Strata administrator can manage the Azure connection. Use separate stacks, storage, operator access, keys and notifications for separate customers. Do not reuse an existing customer’s alert database. The worker health check verifies its local API. Inspect the dashboard for actual Azure feed health. Service logs are available with `docker compose logs --tail 100 strata azure`.
 
 ## Verification for developers
 

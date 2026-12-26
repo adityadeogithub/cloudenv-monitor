@@ -1,7 +1,7 @@
 """Run after node build.js --live. All Azure calls are simulated inside the fixture."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import subprocess, shutil, json, sys
+import subprocess, shutil, json, sys, uuid
 
 server = subprocess.Popen(['node','tests/azure-fixture.js'],stdout=subprocess.PIPE,text=True)
 try:
@@ -15,13 +15,34 @@ try:
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(app['base'])
         get=page.locator
-        get('#viewer-key').fill(key)
-        get('[data-live=connect]').click()
-        get('.stream-state.on').wait_for()
         def screen(name):
             if '--screens' in sys.argv:
                 Path('scratch').mkdir(exist_ok=True)
                 page.screenshot(path='scratch/azure-'+name+'.png')
+        password=uuid.uuid4().hex
+        screen('setup')
+        get('#setup-key').fill(key)
+        get('#username').fill('strata.admin')
+        get('#password').fill(password)
+        get('#submit').click()
+        get('.stream-state.on').wait_for()
+        get('[data-live=logout]').click()
+        get('#username').wait_for()
+        assert not get('#setup-key').count()
+        screen('login')
+        page.set_viewport_size({'width':390,'height':844})
+        screen('login-mobile')
+        get('#username').fill('strata.admin')
+        get('#password').fill('wrong credential')
+        get('#submit').click()
+        get('#error').filter(has_text='Unable to sign in').wait_for()
+        get('#password').fill(password)
+        get('#remember').check()
+        get('#submit').click()
+        get('.stream-state.on').wait_for()
+        page.reload()
+        get('.stream-state.on').wait_for()
+        page.set_viewport_size({'width':1270,'height':860})
         screen('start')
         get('[data-az=connect]').click()
         screen('form')

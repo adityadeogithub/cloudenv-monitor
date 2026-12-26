@@ -57,6 +57,7 @@ function render() {
       <button class="workspace" title="Switch scans" data-action="menu" data-val="workspace" aria-haspopup="true" aria-expanded="false">
         <span class="profile">${icon(active.demo?'layers':'shield-check',18)}</span><span class="crop">${esc(active.name)}</span>${icon('chevron-down',15)}
       </button>`}
+      ${liveMode?signOutTool():''}
     </div>
   </div>`;
   main.className='container';

@@ -68,9 +68,10 @@ test('persisted keys, role isolation and safe JSON handling',async t=>{
   await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
   t.after(()=>app.close());
   const base='http://127.0.0.1:'+app.server.address().port;
+  const cookie=await require('./auth-helper').setup(base,keys.viewer);
   const send=(path,role,body,contentType='application/json')=>fetch(base+'/api/'+path,{
     method:body!==undefined?'POST':'GET',
-    headers:{'X-Strata-Key':role==='aws'?keys.aws:'',Authorization:'Bearer '+(keys[role]||''),'Content-Type':contentType},body});
+    headers:{...(role==='viewer'?{Cookie:cookie,Origin:base}:role==='aws'?{'X-Strata-Key':keys.aws}:{Authorization:'Bearer '+(keys[role]||'')}),'Content-Type':contentType},body});
   const payload=JSON.stringify({...fixture('aws'),irrelevant:'should-not-persist'});
   assert.equal((await send('events/aws','viewer',payload)).status,401);
   assert.equal((await send('events/aws','gcp',payload)).status,401);
@@ -134,9 +135,11 @@ test('server delivers new high alerts once through a stub, skips simulations',as
   await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
   t.after(()=>app.close());
   const base='http://127.0.0.1:'+app.server.address().port+'/api/';
-  const post=(route,role,payload)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+keys[role]},body:JSON.stringify(payload)});
+  const origin=new URL(base).origin;
+  const cookie=await require('./auth-helper').setup(origin,keys.viewer);
+  const post=(route,role,payload)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(role==='viewer'?{Cookie:cookie,Origin:origin}:{Authorization:'Bearer '+keys[role]})},body:JSON.stringify(payload)});
   const event=fixture('aws');
-  await post('test','viewer',{});
+  assert.equal((await post('test','viewer',{})).status,200);
   await post('events/aws','aws',event);
   await post('events/aws','aws',event);
   event.detail.id='different';

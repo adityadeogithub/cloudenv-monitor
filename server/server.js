@@ -3,6 +3,7 @@ const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
 const {randomUUID,timingSafeEqual}=require('node:crypto');
+const {openAccount}=require('./account.js');
 const {loadKeys,secret}=require('./keys.js');
 const {normalize,configuration}=require('./detect.js');
 const {openStore}=require('./store.js');
@@ -43,13 +44,20 @@ function trustedOrigin(req) {
       (origin.protocol==='https:' || (origin.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(origin.hostname)));
   }catch{return false}
 }
-function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30,azureDir=null}){
+function createServer({dir,html,loginHtml='Sign in',keys=loadKeys(dir),hook=null,days=30,azureDir=null,clock=Date.now}){
   if(!Number.isInteger(days)||days<1||days>3650)throw Error('Invalid alert retention');
   const store=openStore(path.join(dir,'alerts.sqlite'),hook?.threshold);
-  const clients=new Set();
+  const account=openAccount(dir,keys.viewer,clock);
+  const clients=new Map();
+  function closeStreams(digest){
+    for(const [res,s] of clients) if(s.digest===digest){clients.delete(res);res.end()}
+  }
   function broadcast(kind='refresh',id=0){
     const msg='data: '+JSON.stringify({kind,id})+'\n\n';
-    for(const res of clients)if(!res.write(msg))res.destroy();
+    for(const [res,s] of clients){
+      if(!account.valid(s.digest,s.host)){clients.delete(res);res.end();continue}
+      if(!res.write(msg))res.destroy();
+    }
   }
   let stopping=false,working=null;
   function deliver(){
@@ -93,19 +101,37 @@ function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30,azureDir=nu
       const {pathname:p,searchParams:q}=new URL(req.url,'http://localhost');
       if(req.method==='GET' && (p==='/'||p==='/index.html')){
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-        res.end(html);return;
+        res.end(account.identify(req)?html:loginHtml.replace('__ACCOUNT_MODE__',account.setupRequired()?'setup':'login'));return;
       }
       if(req.method==='GET'&&p==='/healthz'){store.health();return json(res,200,{ok:true})}
       if(!p.startsWith('/api/'))return fail(404,'Not found');
       const ingest=p.match(/^\/api\/(events|config)\/(aws|azure|gcp)$/);
-      const role=ingest?ingest[2]:'viewer';
-      const token=req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1]||(ingest?req.headers['x-strata-key']:'')||'';
-      if(!same(token,keys[role]))return fail(401,'Invalid access key');
+      if(p==='/api/auth/login'||p==='/api/auth/setup'){
+        if(req.method!=='POST')return fail(405,'POST required');
+        if(!trustedOrigin(req))return fail(403,'Use HTTPS or localhost to sign in.');
+        const data=await read(req,4096);
+        const result=await account.authenticate(p.split('/').pop(),data,req.headers.host,req.headers.origin.startsWith('https:'));
+        if(result.cookie)res.setHeader('Set-Cookie',result.cookie);
+        if(result.status===429)res.setHeader('Retry-After','30');
+        return json(res,result.status,result.body);
+      }
+      const role=ingest?.[2];
+      const digest=ingest?null:account.identify(req);
+      if(ingest){
+        const token=req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1]||req.headers['x-strata-key']||'';
+        if(!same(token,keys[role]))return fail(401,'Invalid access key');
+      }else{
+        if(!digest)return fail(401,'Sign in to continue.');
+        if(req.method!=='GET' && !trustedOrigin(req))return fail(403,'Use the same HTTPS or localhost dashboard to make changes.');
+      }
+      if(p==='/api/auth/logout' && req.method==='POST'){
+        res.setHeader('Set-Cookie',account.logout(digest,req.headers.host,req.headers.origin.startsWith('https:')));
+        closeStreams(digest);
+        return json(res,200,{ok:true});
+      }
       if(p==='/api/azure'){
         if(!azureDir)return fail(503,'Start the Azure worker using the included Compose file.');
         if(!['GET','POST','DELETE'].includes(req.method))return fail(405,'Unsupported request');
-        if(req.method!=='GET' && !trustedOrigin(req))
-          return fail(403,'Use the dashboard on HTTPS or localhost. The proxy must preserve the Host header.');
         const data=req.method==='POST'?await read(req,16384):null;
         try {
           const result=await ipc.call(azureDir,'worker',req.method,'/connection',data,
@@ -122,7 +148,7 @@ function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30,azureDir=nu
         if(clients.size>=100)return fail(503,'Connection limit');
         res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
         res.write('data: {"kind":"ready"}\n\n');
-        clients.add(res);
+        clients.set(res,{digest,host:req.headers.host});
         res.on('close',()=>clients.delete(res));return;
       }
       if(req.method==='GET' && p==='/api/alerts'){
@@ -158,9 +184,10 @@ function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30,azureDir=nu
     timers.forEach(clearInterval);
     const stopIpc=await ready;
     if(stopIpc)await stopIpc();
-    for(const client of clients) client.end();
+    for(const client of clients.keys()) client.end();
     await new Promise(resolve=>server.close(resolve));
     await working;
+    account.close();
     store.close();
   }};
 }
@@ -169,10 +196,11 @@ if(require.main===module){
   process.umask(0o077);
   const dir=process.env.STRATA_DATA||'./data';
   const html=fs.readFileSync(path.join(__dirname,'../dashboard.html'));
+  const loginHtml=fs.readFileSync(path.join(__dirname,'../login.html'),'utf8');
   let hook;
   try{hook=webhook(secret('STRATA_WEBHOOK_URL'),process.env.STRATA_MIN_SEVERITY||'High')}
   catch{throw Error('Check notification URL and severity configuration')}
-  const service=createServer({dir,html,hook,azureDir:process.env.STRATA_AZURE_IPC,days:Number(process.env.STRATA_RETENTION_DAYS||30)});
+  const service=createServer({dir,html,loginHtml,hook,azureDir:process.env.STRATA_AZURE_IPC,days:Number(process.env.STRATA_RETENTION_DAYS||30)});
   service.ready.then(()=>service.server.listen(8787,process.env.STRATA_BIND||'127.0.0.1',()=>console.log('Strata ready on port 8787. HTTPS notifications '+(hook?'enabled':'disabled')+'.')));
   const shutdown=()=>service.close().then(()=>process.exit(0));
   process.once('SIGTERM',shutdown);

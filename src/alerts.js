@@ -1,12 +1,14 @@
-// Included only in the server build. Keep the viewer credential in memory.
-let viewer='',session,liveData,liveStatus='Disconnected',notifications=false;
+// The browser sends the HttpOnly session cookie on same-origin requests.
+let session,liveData,liveStatus='Disconnected',notifications=false;
 let queueState='open',originFilter='',cursors=[0],loading=false,again=false;
 const sources={aws:'AWS',azure:'Azure',gcp:'Google Cloud',test:'Test'};
 const channel=label=>label==='test'?`<span class="provider">${icon('flask-conical',18)} Simulation</span>`:environment(sources[label]);
 const moment=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
 function alertTools(){
-  return `<button class="text-button" data-live="setup">${icon('circle-question-mark',17)}Setup guide</button>
-    ${viewer?`<span class="divider"></span><button class="icon-btn" title="Disconnect" aria-label="Disconnect" data-live="disconnect">${icon('circle-power',19)}</button>`:''}`;
+  return `<button class="text-button" data-live="setup">${icon('circle-question-mark',17)}Setup guide</button>`;
+}
+function signOutTool(){
+  return `<span class="divider"></span><button class="text-button sign-out" title="Sign out" aria-label="Sign out" data-live="logout">${icon('circle-power',18)}<span>Sign out</span></button>`;
 }
 function updateBadge(){
   const btn=header.querySelector('[data-val="alerts"].nav-item');
@@ -14,21 +16,7 @@ function updateBadge(){
   if(liveData?.totals.open)btn.insertAdjacentHTML('beforeend',`<span class="alert-dot">${liveData.totals.open>99?'99+':liveData.totals.open}</span>`);
 }
 function alertPage(){
-  if(!viewer||!liveData)return `<section class="gate card">
-    <div class="gate-art"><div class="radar">
-      <div class="beam"></div><div class="gate-shield">${icon('shield-check',53)}</div>
-      ${['AWS','Azure','Google Cloud'].map(p=>`<span class="radar-node">${logo(p)}</span>`).join('')}
-    </div><h2>Cloud security alerts</h2><p>Review security events across AWS, Azure and Google Cloud in one place.</p></div>
-    <div class="gate-form">
-      <h1>Connect to alerts</h1>
-      <p>Use your viewer key to open this server’s alert history and receive new events.</p>
-      <label class="field">Viewer key<input id="viewer-key" ${secureDashboard()?'':'disabled'} type="password" placeholder="Enter your viewer key" autocomplete="off" maxlength="128"></label>
-      <div class="login-error" id="live-error" role="alert">${secureDashboard()?'':'Use HTTPS or an SSH tunnel to localhost for secure sign-in.'}</div>
-      <button class="btn primary" data-live="connect">Connect ${icon('arrow-right',17)}</button>
-      <div class="command-tip">Running Docker Compose locally? Get your key with
-        <code>docker compose exec strata node server/keys.js viewer</code></div>
-      <button class="text-button" data-action="navigate" data-val="overview">Explore the offline scan demo ${icon('chevron-right',15)}</button>
-    </div></section>`;
+  if(!liveData)return '<section class="card empty" role="status">Connecting to alerts…</section>';
   const d=liveData;
   const status=`<span class="stream-state ${liveStatus==='Connected'?'on':''}"><i></i>${liveStatus}</span>
     <span>·</span><span>${d.threshold?'Webhook from '+d.threshold.toLowerCase():'Webhook off'}</span>`;
@@ -68,8 +56,8 @@ function setupDialog(){
   modal('Connect your cloud',`<p class="intro">For Azure, use Connect Azure on the Alerts page. You can also forward events from your providers through a trusted HTTPS endpoint.</p>
     ${Object.entries({aws:'EventBridge · GuardDuty, Security Hub or CloudTrail',azure:'Azure Monitor, Defender for Cloud or Activity Log',gcp:'Security Command Center or Cloud Audit Logs'}).map(([id,title])=>
       `<div class="provider-help">${channel(id)}<p>${title}</p><code>POST /api/events/${id}</code></div>`).join('')}
-    <p class="hint">Use the matching provider key in the X-Strata-Key header. Never share the viewer key with a sender. See MONITORING.md for HTTPS routing, configuration snapshots and notifications.</p>
-    <p class="hint">Browser alerts require an open, connected page. Configure a server webhook for unattended delivery. Disconnect on shared devices.</p>`,doneButton);
+    <p class="hint">Use the matching provider key in the X-Strata-Key header. Keep your operator sign-in private. See MONITORING.md for HTTPS routing, configuration snapshots and notifications.</p>
+    <p class="hint">Browser alerts require an open, connected page. Configure a server webhook for unattended delivery. Sign out on shared devices.</p>`,doneButton);
 }
 function alertDetail(a){
   if(!a)return;
@@ -81,24 +69,34 @@ function alertDetail(a){
     ${a.acknowledged?doneButton:`<button class="btn primary" data-live="ack" data-id="${a.id}">${icon('check',16)}Acknowledge</button>`}`,'drawer');
 }
 async function requestLive(path,method='GET',signal=AbortSignal.timeout(12000)){
-  const response=await fetch('/api/'+path,{method,signal,cache:'no-store',headers:{Authorization:'Bearer '+viewer}});
-  if(!response.ok)throw new Error(response.status===401?'Invalid viewer key':'Request failed · '+response.status);
+  const response=await fetch('/api/'+path,{method,signal,cache:'no-store',credentials:'same-origin',redirect:'error'});
+  if(response.status===401) {leaveDashboard();throw Error('Session expired')}
+  if(!response.ok)throw new Error('Request failed · '+response.status);
   return response;
 }
 function paintLive(){
   if(view==='alerts')render();
   else updateBadge();
 }
-function disconnect(){
+function leaveDashboard(){
   resetAzure();
   session?.abort();
-  session=null;viewer='';liveData=null;liveStatus='Disconnected';notifications=false;
-  queueState='open';originFilter='';cursors=[0];again=false;
-  if(dialog.open)dialog.close();
-  paintLive();
+  session=null;liveData=null;notifications=false;
+  document.body.replaceChildren();
+  location.replace('/');
 }
+async function signOut(button){
+  button.disabled=true;
+  try{
+    await requestLive('auth/logout','POST');
+    leaveDashboard();
+  }catch{
+    if(session){button.disabled=false;toast('Sign out failed. Check the connection and try again.')}
+  }
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function refreshLive(){
-  if(!viewer)return;
+  if(!session)return;
   if(loading){again=true;return}
   const old=session;
   loading=true;
@@ -108,7 +106,6 @@ async function refreshLive(){
     if(old===session){liveData=data;paintLive()}
   }catch(e){
     if(old!==session)return;
-    if(e.message==='Invalid viewer key'){disconnect();toast('Reconnect with the viewer key');return}
     liveStatus='Reconnecting';paintLive();
     setTimeout(()=>{if(old===session)refreshLive()},5000);
   }finally{
@@ -150,42 +147,27 @@ async function listenLive(current){
       }
     }catch(e){
       if(signal.aborted)break;
-      if(e.message==='Invalid viewer key'){disconnect();toast('Viewer key expired');break}
     }finally{clearTimeout(timeout);controller.abort()}
     if(!signal.aborted){
       liveStatus='Reconnecting';paintLive();
+      if(!liveData)refreshLive();
       await new Promise(resolve=>setTimeout(resolve,3000));
     }
   }
 }
-async function connectLive(){
-  if(viewer)return;
-  if(!secureDashboard()) {
-    byId('live-error').textContent='Use HTTPS or an SSH tunnel to localhost before entering your key.';
-    return;
-  }
-  viewer=byId('viewer-key').value.trim();
-  if(!viewer){byId('live-error').textContent='Enter the viewer key.';return}
+function connectLive(){
   session=new AbortController();
-  const current=session;
-  try{
-    const data=await (await requestLive('alerts?state=open')).json();
-    if(current!==session)return;
-    liveData=data;liveStatus='Connecting';paintLive();listenLive(current);refreshAzure();
-  }catch(e){
-    if(current!==session)return;
-    disconnect();if(byId('live-error'))byId('live-error').textContent=e.message;
-  }
+  liveStatus='Connecting';
+  listenLive(session);
+  refreshAzure();
 }
-document.addEventListener('keydown',e=>{if(e.target.id==='viewer-key'&&e.key==='Enter')connectLive()});
 document.addEventListener('click',async e=>{
   const button=e.target.closest('[data-live]');
   if(!button)return;
   const {live,id}=button.dataset;
   if(live==='setup')return setupDialog();
-  if(live==='connect')return connectLive();
-  if(live==='disconnect')return disconnect();
-  if(!viewer||!liveData)return;
+  if(live==='logout')return signOut(button);
+  if(!session||!liveData)return;
   try{
     if(live==='detail')return alertDetail(liveData.alerts.find(a=>a.id===Number(id)));
     if(live==='notify'){

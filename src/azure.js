@@ -36,19 +36,20 @@ function azureBanner(){
 }
 function paintAzure(){
   const banner=byId('azure-banner');
-  if(banner&&viewer)banner.outerHTML=azureBanner();
+  if(banner&&session)banner.outerHTML=azureBanner();
 }
 async function azureApi(method,body){
   const response=await fetch('/api/azure',{method,cache:'no-store',redirect:'error',
     signal:AbortSignal.any([session.signal,AbortSignal.timeout(65000)]),
-    headers:{Authorization:'Bearer '+viewer,'Content-Type':'application/json'},
+    credentials:'same-origin',headers:{'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined});
+  if(response.status===401){leaveDashboard();throw Error('Session expired')}
   const data=await response.json();
   if(!response.ok)throw Error(data.error||'Check the Azure worker and try again.');
   return data;
 }
 async function refreshAzure(){
-  if(!viewer||!session)return;
+  if(!session)return;
   const current=++azureRequest;
   clearTimeout(azureTimer);
   try{
@@ -135,7 +136,7 @@ async function changeAzure(method,body){
 }
 document.addEventListener('click',e=>{
   const action=e.target.closest('[data-az]')?.dataset.az;
-  if(!viewer||!action)return;
+  if(!session||!action)return;
   if(action==='retry')refreshAzure();
   if(action==='connect')azureForm();
   if(action==='manage'&&azureState?.connected){azureManage();refreshAzure()}

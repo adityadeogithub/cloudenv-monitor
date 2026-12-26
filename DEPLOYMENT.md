@@ -68,7 +68,7 @@ docker compose ps
 docker compose logs --tail 40 https
 ```
 
-5. Wait for certificate issuance. From an allowed workstation, open `https://YOUR_PUBLIC_IP/healthz` or the equivalent DNS URL and check for `{"ok":true}` with a valid certificate. Then open the same address without `/healthz` and sign in. Retrieve the viewer key privately with `docker compose exec strata node server/keys.js viewer` if needed. Never bypass a browser certificate warning.
+5. Wait for certificate issuance. From an allowed workstation, open `https://YOUR_PUBLIC_IP/healthz` or the equivalent DNS URL and check for `{"ok":true}` with a valid certificate. Then open the same address without `/healthz` and [set up the administrator or sign in](#dashboard-sign-in). Never bypass a browser certificate warning.
 
 The local health check only verifies proxy access to Strata. Issuance and automatic renewal are asynchronous. Keep port 80 reachable and the `caddy_data` volume intact. Protect its private keys. Monitor certificate expiry independently. If issuance fails, check the selected IP, DNS, forwarding, conflicting listeners and Azure NSG rules. If Caddy cannot read the public configuration file after extraction, use `chmod 644 deploy/Caddyfile`. Avoid repeated clean deployments, which can trigger issuance limits. If your IP changes, update the host in `.env` and run Compose again.
 
@@ -82,13 +82,29 @@ In a terminal on your own computer, replace `USER` and `SERVER` with the server 
 ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 USER@SERVER
 ```
 
-In the server checkout, retrieve the private viewer key.
+Visit [the dashboard](http://127.0.0.1:8787) on your computer. If a local application already uses port 8787, change just the first port in the SSH command to 8788 and browse to port 8788.
+
+### Dashboard sign-in
+
+On a new installation or the first upgrade from key-based access, the front page asks you to **Create your account**. Use the existing viewer key once. This prevents an arbitrary visitor from registering first. If you need the key, run the following in the server checkout using a private terminal.
 
 ```sh
 docker compose exec strata node server/keys.js viewer
 ```
 
-Visit [the dashboard](http://127.0.0.1:8787) on your computer. Enter the key and select **Connect** and **Test alert**. A local simulation should appear in the alert inbox. Do not share the viewer key in a ticket, log, screenshot or commit. If a local application already uses port 8787, change just the first port in the SSH command to 8788 and browse to port 8788.
+Enter the key in **One-time setup key**. Choose a case-sensitive username of 3–64 characters beginning with a letter or digit. Use English letters, digits or `._@+-`. Choose a unique password of 12–256 characters and save it in a password manager. Select **Create account**. Under **Alerts**, select **Test alert** and verify the simulation appears in the inbox. Keep keys and credentials out of chat, tickets, logs and commits.
+
+Sign in with the username and password on subsequent visits. Sessions expire after 12 hours by default. **Keep me signed in for 30 days** sets a persistent cookie for that browser. Private or Incognito windows discard it when the last private window closes. Use the same address each time. Select **Sign out** on shared devices. Sign-out has no effect on background monitoring.
+
+### Account recovery
+
+For a lost password, username or suspected account compromise, a server administrator can run this command in a private terminal. It immediately clears the account, revokes every session and prints a fresh one-time setup key. It preserves alerts, sender keys and Azure settings.
+
+```sh
+docker compose exec strata node server/account.js reset
+```
+
+Reload the dashboard and use the new key to create replacement credentials. The original viewer key stays disabled. If the new key is lost, repeat the reset. Restoring an older backup can restore old credentials and unexpired sessions, so reset the account after a restore before reopening access.
 
 ## 4. Enable real cloud alerts
 
@@ -106,7 +122,7 @@ Verify one provider-generated test end to end for each connected source. Monitor
 
 ## 5. Operate and update
 
-When updating from 3.0, use the current project directory and Compose project name to retain the alert database. The new Compose file adds the worker automatically. Azure users should back up `azure_data` and `azure_keys` separately with encryption and access controls. The temporary `azure_ipc` volume needs no backup. See [Azure operations](AZURE.md).
+Keep the current project directory, Compose project name and volumes to retain the alert database and account. When upgrading from 3.0 or 3.1, complete [dashboard sign-in](#dashboard-sign-in) once after rebuilding. The new Compose file adds the worker automatically. Azure users should back up `azure_data` and `azure_keys` separately with encryption and access controls. The temporary `azure_ipc` volume needs no backup. See [Azure operations](AZURE.md).
 
 Before an update, record the current commit and take a protected, consistent backup of the alert volume. A stopped-service volume snapshot includes the SQLite files and generated keys. Treat it as sensitive. Also back up externally managed secrets separately. Use a maintenance window and configure sender retries during restarts.
 

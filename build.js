@@ -13,7 +13,7 @@ const script = [
   'const paths=' + read('assets/icons.json') + ';',
   ...['controls.js','review.js','data.js','app.js','assurance.js'].map(read),
   live?read('alerts.js')+'\n'+read('azure.js'):'',
-  'render();'
+  live?'render();connectLive();':'render();'
 ].join('\n');
 const digest = crypto.createHash('sha256').update(script).digest('base64');
 const licenses = ['assets/lucide-LICENSE.txt','assets/inter-LICENSE.txt'].map(read).join('\n').replaceAll(/-{2,}/g,'—');
@@ -21,3 +21,17 @@ const files = {STYLE:style,SCRIPT:script,MARK:Buffer.from(mark).toString('base64
 let template=read('template.html');
 if(live)template=template.replace("connect-src 'none'", "connect-src 'self'");
 fs.writeFileSync(live?'dashboard.html':'index.html', template.replace(/__([A-Z]+)__/g, (_,k)=>files[k]));
+
+if(live){
+  const code=read('login.js');
+  const icons=JSON.parse(read('assets/icons.json'));
+  const icon=k=>`<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>`;
+  const login={
+    USER:icon('user'),LOCK:icon('lock-keyhole'),KEY:icon('key-round'),EYE:icon('eye'),ARROW:icon('arrow-right'),
+    CLOUD:icon('cloud'),SERVER:icon('server'),DB:icon('database'),
+    STYLE:read('login.css').replace('__FONT__',font),
+    SCRIPT:code,MARK:files.MARK,LICENSES:licenses,
+    DIGEST:crypto.createHash('sha256').update(code).digest('base64')
+  };
+  fs.writeFileSync('login.html',read('login.html').replace(/__([A-Z]+)__/g,(_,k)=>login[k]));
+}

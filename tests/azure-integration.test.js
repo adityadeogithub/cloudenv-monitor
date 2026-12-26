@@ -9,16 +9,17 @@ const {openVault}=require('../server/azure-vault');
 test('Azure API, encrypted credentials, alert delivery, restart, rotation and isolation',async t=>{
   const f=await fixture();
   t.after(f.close);
+  const cookie=await require('./auth-helper').setup(f.base,f.keys.viewer);
   const config={tenant,client,secret:'test-only-azure-secret+&='};
   async function api(method='GET',body,role='viewer',origin=f.base,status=200){
     const r=await fetch(f.base+'/api/azure',{method,body:body?JSON.stringify(body):undefined,
-      headers:{Origin:origin,Authorization:'Bearer '+f.keys[role],'Content-Type':'application/json'}});
+      headers:{Origin:origin,...(role==='viewer'?{Cookie:cookie}:{Authorization:'Bearer '+f.keys[role]}),'Content-Type':'application/json'}});
     const text=await r.text();
     assert.equal(r.status,status);
     assert.ok(!text.includes(config.secret)&&!text.includes('fake-token'));
     return JSON.parse(text);
   }
-  const alerts=async()=> (await (await fetch(f.base+'/api/alerts',{headers:{Authorization:'Bearer '+f.keys.viewer}})).json()).alerts;
+  const alerts=async()=> (await (await fetch(f.base+'/api/alerts',{headers:{Cookie:cookie}})).json()).alerts;
   assert.equal((await api()).connected,false);
   await api('GET',null,'azure',f.base,401);
   await api('POST',config,'viewer','http://untrusted.invalid',403);

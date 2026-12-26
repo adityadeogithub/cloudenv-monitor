@@ -12,7 +12,7 @@ x-runtime: &runtime
 services:
   strata:
     <<: *runtime
-    image: strata:3.1.0
+    image: strata:3.2.0
     build:
       context: .
       target: web

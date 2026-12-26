@@ -1,5 +1,5 @@
 # cloudenv-monitor
-**Strata 3.1** monitors one Azure tenant directly and receives forwarded AWS, Azure and Google Cloud events. Docker Compose starts the dashboard and the Azure worker together.
+**Strata 3.2** monitors one Azure tenant directly and receives forwarded AWS, Azure and Google Cloud events. Docker Compose starts the dashboard and the Azure worker together.
 
 ## Start the live alert service
 
@@ -9,12 +9,23 @@ For a remote Linux VM, follow the [cloud deployment guide](DEPLOYMENT.md) for pr
 git clone https://github.com/adityadeogithub/cloudenv-monitor.git strata
 cd strata
 docker compose up --build -d --wait
-docker compose exec strata node server/keys.js viewer
 ```
 
 If you already cloned the repository or extracted the archive, run the Docker commands from its root. For a remote server, use [direct HTTPS](DEPLOYMENT.md#direct-https-on-a-vm) or an [SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh).
 
-Open [Strata on localhost](http://127.0.0.1:8787) or your private HTTPS dashboard. Enter the Strata viewer key and select **Connect**. Treat this key as an operator credential. It authorizes Azure connection changes.
+## Sign in
+
+Open [Strata on localhost](http://127.0.0.1:8787) or your HTTPS dashboard. Strata has one administrator account per installation. The account can manage the Azure connection and alerts.
+
+**First setup, including upgrades from 3.0 or 3.1.** On **Create your account**, use your existing viewer key once to prove you control this installation. If you need the key, run this command in a private terminal on the server.
+
+```sh
+docker compose exec strata node server/keys.js viewer
+```
+
+Choose a username and a unique password of at least 12 characters. Select **Create account**. Keep your Compose project name and volumes when updating.
+
+**Returning to Strata.** Use your username and password. You do not need a terminal or viewer key. For a trusted device, select **Keep me signed in for 30 days** in a regular browser window. Otherwise the session lasts up to 12 hours. **Sign out** ends the current session. See [account recovery](DEPLOYMENT.md#account-recovery) if you lose access.
 
 ## Connect Azure
 
@@ -106,6 +117,6 @@ Run the following checks from the project directory.
 
 - `python tests/ai-browser.py` checks AI reviews, masked exports, input coverage and mobile behavior. It uses the same test dependencies.
 
-- `python tests/live-browser.py` checks the running Compose service. Use an isolated local project with webhooks disabled. The test adds synthetic alerts and acknowledges a test record.
+- `python tests/live-browser.py` checks the running Compose service. Use a fresh isolated project with webhooks disabled. Export a unique `COMPOSE_PROJECT_NAME` starting with `strataauth` and a free `STRATA_PORT` before starting Compose and running the test. The test creates an administrator, adds synthetic alerts and acknowledges a test record.
 
 The packaged font is Inter under the SIL Open Font License. Interface icons are from Lucide. The full license notices are included in `src/assets/` and in the HTML file. Provider marks identify their respective services.
