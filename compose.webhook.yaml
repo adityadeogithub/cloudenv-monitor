@@ -1,0 +1,9 @@
+services:
+  strata:
+    environment:
+      STRATA_WEBHOOK_URL_FILE: /run/secrets/strata_webhook
+    secrets:
+      - strata_webhook
+secrets:
+  strata_webhook:
+    file: ./secrets/webhook-url

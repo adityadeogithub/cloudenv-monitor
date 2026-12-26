@@ -1,0 +1,11 @@
+{
+  "id": "sample-configuration-1",
+  "resource": "demo-vault",
+  "configuration": {
+    "type": "Microsoft.KeyVault/vaults",
+    "properties": {
+      "enablePurgeProtection": false,
+      "publicNetworkAccess": "Disabled"
+    }
+  }
+}

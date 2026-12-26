@@ -1,0 +1,9 @@
+{
+  "finding": {
+    "name": "organizations/example/sources/demo/findings/001",
+    "state": "ACTIVE",
+    "severity": "HIGH",
+    "category": "Example only · Suspicious account activity",
+    "resourceName": "projects/demo-project"
+  }
+}

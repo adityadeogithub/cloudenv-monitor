@@ -1,0 +1,4 @@
+HTTP/2 200
+Content-Type: text/html
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin

@@ -1,0 +1,153 @@
+'use strict';
+const http=require('node:http');
+const fs=require('node:fs');
+const path=require('node:path');
+const {randomUUID,timingSafeEqual}=require('node:crypto');
+const {loadKeys,secret}=require('./keys.js');
+const {normalize,configuration}=require('./detect.js');
+const {openStore}=require('./store.js');
+const {webhook}=require('./webhook.js');
+
+function same(value,expected){
+  const a=Buffer.from(value),b=Buffer.from(expected);
+  return a.length===b.length && timingSafeEqual(a,b);
+}
+function json(res,status,value){
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});
+  res.end(JSON.stringify(value));
+}
+function read(req){
+  const max=1024*1024;
+  return new Promise((resolve,reject)=>{
+    if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return reject(415);
+    if(req.headers['content-encoding']||Number(req.headers['content-length'])>max)return reject(413);
+    let size=0;
+    const chunks=[];
+    req.on('data',buf=>{
+      size+=buf.length;
+      if(size>max)reject(413);
+      else chunks.push(buf);
+    });
+    req.on('error',()=>reject(400));
+    req.on('end',()=>{
+      if(size>max)return;
+      try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))}
+      catch{reject(400)}
+    });
+  });
+}
+function createServer({dir,html,keys=loadKeys(dir),hook=null,days=30}){
+  if(!Number.isInteger(days)||days<1||days>3650)throw Error('Invalid alert retention');
+  const store=openStore(path.join(dir,'alerts.sqlite'),hook?.threshold);
+  const clients=new Set();
+  function broadcast(kind='refresh',id=0){
+    const msg='data: '+JSON.stringify({kind,id})+'\n\n';
+    for(const res of clients)if(!res.write(msg))res.destroy();
+  }
+  let stopping=false,working=null;
+  function deliver(){
+    if(!hook||working||stopping)return;
+    working=(async()=>{
+      // Bound each worker pass to avoid monopolizing the request loop.
+      for(let i=0;i<20&&!stopping;i++){
+        const row=store.next();
+        if(!row)break;
+        let delivered=false;
+        try{delivered=await hook.send(row)}catch{/* Do not log URL or payload. */}
+        store.finish(row.id,delivered,row.attempts);
+        broadcast();
+      }
+    })().catch(()=>console.error('Notification queue error')).finally(()=>{working=null});
+  }
+  function expire(){if(store.expire(Date.now()-days*86400000))broadcast()}
+  expire();
+  const timers=[setInterval(()=>broadcast('heartbeat'),15000),setInterval(expire,3600000),setInterval(deliver,1000)];
+  const server=http.createServer({requestTimeout:15000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('X-Frame-Options','DENY');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    const fail=(code,error)=>json(res,code,{error});
+    try{
+      const {pathname:p,searchParams:q}=new URL(req.url,'http://localhost');
+      if(req.method==='GET' && (p==='/'||p==='/index.html')){
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+        res.end(html);return;
+      }
+      if(req.method==='GET'&&p==='/healthz'){store.health();return json(res,200,{ok:true})}
+      if(!p.startsWith('/api/'))return fail(404,'Not found');
+      const ingest=p.match(/^\/api\/(events|config)\/(aws|azure|gcp)$/);
+      const role=ingest?ingest[2]:'viewer';
+      const token=req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1]||(ingest?req.headers['x-strata-key']:'')||'';
+      if(!same(token,keys[role]))return fail(401,'Invalid access key');
+      if(ingest && req.method==='POST'){
+        const payload=await read(req);
+        let events;
+        try{events=ingest[1]==='config'?configuration(role,payload):normalize(role,payload)}
+        catch{return fail(422,'Unsupported payload. Check the provider, required fields and batch size.')}
+        const ids=store.put(role,ingest[1],events);
+        broadcast(ids.length?'alert':'refresh',ids.at(-1));
+        if(ids.length)deliver();
+        return json(res,200,{accepted:true,created:ids.length,duplicates:events.length-ids.length});
+      }
+      if(ingest)return fail(405,'POST required');
+      if(req.method==='GET' && p==='/api/stream'){
+        if(clients.size>=100)return fail(503,'Connection limit');
+        res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
+        res.write('data: {"kind":"ready"}\n\n');
+        clients.add(res);
+        res.on('close',()=>clients.delete(res));return;
+      }
+      if(req.method==='GET' && p==='/api/alerts'){
+        const state=q.get('state')||'all',source=q.get('provider')||'',before=Number(q.get('before')||0);
+        if(!['open','acknowledged','all'].includes(state)||!['','aws','azure','gcp','test'].includes(source)||!Number.isSafeInteger(before)||before<0)return fail(400,'Invalid filters');
+        return json(res,200,{...store.list(state,source,before),days});
+      }
+      const command=p.match(/^\/api\/alerts\/([1-9]\d{0,14})\/(ack|retry)$/);
+      if(req.method==='POST' && command){
+        if(command[2]==='retry'&&!hook)return fail(409,'Webhook disabled');
+        const updated=store[command[2]](Number(command[1]));
+        if(!updated)return fail(404,'Alert unavailable for this action');
+        broadcast();deliver();
+        return json(res,200,{ok:true});
+      }
+      if(req.method==='POST' && p==='/api/test'){
+        const id=randomUUID();
+        const ids=store.put('test','test',[{fingerprint:id,provider:'test',source:'Local simulation',level:'Low',title:'Test alert received',eventId:id,
+          observed:new Date().toISOString(),resource:'Strata dashboard',action:'This simulation verifies the dashboard and storage only. No cloud event or external notification was sent.'}]);
+        broadcast('alert',ids[0]);
+        return json(res,200,{ok:true,id:ids[0]});
+      }
+      return fail(404,'Unknown route');
+    }catch(error){
+      if(res.headersSent){res.destroy();return}
+      if([400,413,415].includes(error)){res.setHeader('Connection','close');return fail(error,'Expected uncompressed application/json up to 1 MiB')}
+      console.error('Request failed. Check service health and storage.');
+      return fail(500,'Service error');
+    }
+  });
+  return {server,async close(){
+    stopping=true;
+    timers.forEach(clearInterval);
+    for(const client of clients) client.end();
+    await new Promise(resolve=>server.close(resolve));
+    await working;
+    store.close();
+  }};
+}
+
+if(require.main===module){
+  process.umask(0o077);
+  const dir=process.env.STRATA_DATA||'./data';
+  const html=fs.readFileSync(path.join(__dirname,'../dashboard.html'));
+  let hook;
+  try{hook=webhook(secret('STRATA_WEBHOOK_URL'),process.env.STRATA_MIN_SEVERITY||'High')}
+  catch{throw Error('Check notification URL and severity configuration')}
+  const service=createServer({dir,html,hook,days:Number(process.env.STRATA_RETENTION_DAYS||30)});
+  service.server.listen(8787,process.env.STRATA_BIND||'127.0.0.1',()=>console.log('Strata ready on port 8787. HTTPS notifications '+(hook?'enabled':'disabled')+'.'));
+  const shutdown=()=>service.close().then(()=>process.exit(0));
+  process.once('SIGTERM',shutdown);
+  process.once('SIGINT',shutdown);
+}
+module.exports={createServer};

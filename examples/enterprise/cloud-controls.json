@@ -1,0 +1,9 @@
+[
+  {"SummaryMap":{"AccountPasswordPresent":1,"AccountMFAEnabled":0,"AccountAccessKeysPresent":0}},
+  {"trailList":[{"Name":"org-trail","IsMultiRegionTrail":true,"LogFileValidationEnabled":false}]},
+  {"type":"Microsoft.KeyVault/vaults","name":"app-vault","properties":{"enablePurgeProtection":false,"publicNetworkAccess":"Disabled"}},
+  {"resource":"projects/example","bindings":[
+    {"role":"roles/iam.serviceAccountTokenCreator","members":["group:engineering@example.com"]},
+    {"role":"roles/iam.serviceAccountUser","members":["group:engineering@example.com"]}
+  ]}
+]

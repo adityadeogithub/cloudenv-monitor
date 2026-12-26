@@ -1,0 +1,103 @@
+# Deploy Strata on a Linux cloud server
+
+Use this guide on an AWS EC2 instance, Azure VM, Google Compute Engine VM or another Linux host that supports Docker. A single container runs the dashboard, event API and notification worker. SQLite and the generated keys live in the Compose volume named `strata_alerts`. A fresh server starts with an empty inbox.
+
+## 1. Prepare the server
+
+- Install Git, curl, [Docker Engine and the Docker Compose plugin](https://docs.docker.com/engine/install/). Use a supported Linux image and an account authorized to run Docker.
+- Allow SSH from your administration network. Leave TCP 8787 closed to the public internet. The server needs outbound access to GitHub and the Docker registry to clone and build. It also needs access to your HTTPS receiver if notifications are enabled.
+- For a private repository, configure GitHub access on the server. A repository-specific [read-only deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys#deploy-keys) is sufficient for cloning over SSH. Keep the private key outside the project. Avoid embedding credentials in command lines or clone URLs.
+
+Check the prerequisites on the server.
+
+```sh
+git --version
+docker version
+docker compose version
+```
+
+## 2. Clone and start
+
+Use one clone method. The final argument fixes the checkout directory name to `strata`.
+
+```sh
+git clone https://github.com/adityadeogithub/cloudenv-monitor.git strata
+```
+
+For an SSH deploy key, use this command instead.
+
+```sh
+git clone git@github.com:adityadeogithub/cloudenv-monitor.git strata
+```
+
+Start the stack from the checkout. Docker builds the frontend from source, so you do not need Node.js on the host.
+
+```sh
+cd strata
+docker compose config --quiet
+docker compose up --build --detach --wait
+docker compose ps
+curl --fail --silent --show-error http://127.0.0.1:8787/healthz
+```
+
+Expect a healthy service and `{"ok":true}`. The health check verifies the API and storage. Verify cloud event delivery separately.
+
+Optional settings are listed in [.env.example](.env.example). To change defaults, copy it to `.env` before starting or edit your existing `.env` and run the Compose command again. If you change `STRATA_PORT`, adjust the server-side port in the health check and SSH tunnel.
+
+## 3. Open the dashboard over SSH
+
+In a terminal on your own computer, replace `USER` and `SERVER` with the server login and host. Keep the tunnel open.
+
+```sh
+ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 USER@SERVER
+```
+
+In the server checkout, retrieve the private viewer key.
+
+```sh
+docker compose exec strata node server/keys.js viewer
+```
+
+Visit [the dashboard](http://127.0.0.1:8787) on your computer. Enter the key and select **Connect** and **Test alert**. A local simulation should appear in the alert inbox. Do not share the viewer key in a ticket, log, screenshot or commit. If a local application already uses port 8787, change just the first port in the SSH command to 8788 and browse to port 8788.
+
+## 4. Enable real cloud alerts
+
+The local test does not check a cloud provider. Use the [monitoring guide](MONITORING.md) to set up a protected gateway, separate sender keys and authenticated forwarding. Expose only the necessary ingestion paths through HTTPS. Keep the operator interface private.
+
+| Source | Event path | Starter files |
+| --- | --- | --- |
+| AWS | `/api/events/aws` | [EventBridge security findings](deploy/aws/findings-pattern.json) and [audit filters](deploy/aws/audit-pattern.json) |
+| Microsoft Azure | `/api/events/azure` | [Azure Monitor example](examples/events/azure.json) |
+| Google Cloud | `/api/events/gcp` | [Pub/Sub relay](deploy/gcp/index.js) |
+
+Verify one provider-generated test end to end for each connected source. Monitor failed deliveries and source configuration separately. For alerts while the browser is closed, configure [HTTPS webhook delivery](MONITORING.md#5-deliver-notifications-when-the-dashboard-is-closed). Keep both Compose files on future updates if you enable that option.
+
+## 5. Operate and update
+
+Before an update, record the current commit and take a protected, consistent backup of the alert volume. A stopped-service volume snapshot includes the SQLite files and generated keys. Treat it as sensitive. Also back up externally managed secrets separately. Use a maintenance window and configure sender retries during restarts.
+
+```sh
+git status --short
+git rev-parse HEAD
+git pull --ff-only
+docker compose config --quiet
+docker compose up --build --detach --wait
+docker compose ps
+```
+
+| Task | Command |
+| --- | --- |
+| Check logs | `docker compose logs --tail 100 strata` |
+| Restart | `docker compose restart strata` |
+| Stop temporarily | `docker compose stop` |
+| Resume | `docker compose start` |
+| Remove containers while keeping the volume | `docker compose down` |
+
+Avoid `docker compose down --volumes` unless you intend to erase the database and keys. A Git clone contains no operational data. When moving servers, restore the protected volume before first start or register the new sender keys and update your event routes. Keep one active writer per SQLite database. See [Swarm and Kubernetes](MONITORING.md#7-later-deployments) for the single-replica templates.
+
+## Troubleshooting
+
+- If GitHub reports “Repository not found”, verify the account, repository URL and private repository access. Check the deploy key or organization SSO authorization.
+- If Docker reports permission denied, confirm your account can access the Docker service. Docker access is privileged.
+- If the service fails to start, inspect the logs and check that the volume is writable by container UID 1000. Verify that the host port is available.
+- If the local test works but no provider events arrive, check gateway routing, provider delivery logs, retries and the selected sender key. A connected browser only confirms the stream from Strata.

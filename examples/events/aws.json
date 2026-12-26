@@ -1,0 +1,14 @@
+{
+  "version": "0",
+  "id": "aws-example-1",
+  "source": "aws.guardduty",
+  "detail-type": "GuardDuty Finding",
+  "detail": {
+    "id": "sample-guardduty-1",
+    "type": "Example:EC2/UnusualActivity",
+    "title": "Example only · Unusual instance activity",
+    "severity": 8,
+    "resource": { "instanceDetails": { "instanceId": "i-example" } },
+    "service": { "archived": false }
+  }
+}

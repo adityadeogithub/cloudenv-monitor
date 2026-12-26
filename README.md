@@ -1,2 +1,95 @@
 # cloudenv-monitor
-This repo contains the code of Cloud Security
+This repo contains the code of Cloud Security.
+
+**Strata 3.0** reviews cloud configurations and receives security alerts from AWS, Microsoft Azure and Google Cloud.
+
+## Start the live alert service
+
+For a remote Linux VM, follow the [cloud deployment guide](DEPLOYMENT.md) for private repository access, prerequisites, SSH tunneling, backups and updates. To start on a host with Git and Docker Compose v2, run the following commands.
+
+```sh
+git clone https://github.com/adityadeogithub/cloudenv-monitor.git strata
+cd strata
+docker compose up --build -d --wait
+docker compose exec strata node server/keys.js viewer
+```
+
+If you already cloned the repository or extracted the archive, run the Docker commands from its root. For a remote server, [open an SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) first.
+
+Open [Strata on localhost](http://127.0.0.1:8787), enter the private viewer key and select **Test alert**. The [monitoring guide](MONITORING.md) explains cloud sender keys, HTTPS forwarding, alert notifications, storage, Swarm and Kubernetes. Until a cloud provider or trusted relay is connected, only locally submitted events can appear. The server never logs in to your cloud accounts.
+
+The [Dockerfile](Dockerfile) builds a non-root container serving both the frontend and API. [Compose](compose.yaml) binds it to the local machine. Start with the supplied synthetic inputs before using real data.
+
+## Offline configuration tool
+
+Strata reviews cloud access policies, roles, storage settings and website response headers in a browser. It ships as one offline HTML file with 56 static configuration checks. It never connects to a cloud provider or website.
+
+For the AI service formats, pipeline checks, control references and production limitations, see the [enterprise pilot guide](ENTERPRISE.md).
+
+## Start the offline scanner
+
+1. Open **index.html** in a current desktop browser with JavaScript enabled. The initial dashboard uses synthetic demo data.
+2. Select **New scan**. Drop in one or more files or choose **Paste data** and an environment. You can try **Use example** first.
+3. Select **Run scan**. Check any input notes above the pass rate. Select an individual finding for the source, evidence, impact and recommended fix.
+4. Select **Export report** before refreshing or closing the tab. HTML is designed for reading and printing, CSV for spreadsheets and JSON for downstream tools. You can export just the filtered findings. The HTML and JSON summaries still describe the full scan.
+
+To try all four sources, select the four files directly in `examples/` together. You should see six findings. The demo workspace has a larger set of synthetic data. Use the separate files in `examples/enterprise/` for AI and additional cloud checks. **Scan history** and the scan selector at the top let you move between reports created in the current tab.
+
+## AI security
+
+Open **AI security** to inspect findings for Bedrock, SageMaker, Azure AI, Azure ML, Vertex AI and Workbench. Select **AI input guide** to try a provider-specific example. **Coverage** shows passed, flagged, unknown and unassessed checks. **Human review** records a decision, owner and evidence reference for each of ten AI application risks. These are operator declarations and do not change the automated pass rate.
+
+HTML and JSON reports contain full coverage and human review status even when findings are filtered. CSV exports contain findings only. The masking option removes source identifiers, resource labels, evidence and free-text review notes. Review report contents before sharing.
+
+## Prepare the input
+
+Work from configuration exports you are authorized to review. Use UTF-8 files. Remove secrets, cookies, credentials, private keys, tokens and unnecessary personal data before importing. Use short descriptive filenames because file names and resource labels can be included in a report. The application needs no login, keys, terminal, external library or server to run.
+
+| Source | Accepted data | Example |
+| --- | --- | --- |
+| AWS | IAM policies, role trust policies, inline policies, account authorization details, managed policy attachments, S3 public access blocks | [AWS policy](examples/aws-policy.json) |
+| Azure | Role assignments with names or known built-in IDs, custom roles and storage account properties | [Role assignment](examples/azure-assignment.json) |
+| Google Cloud | IAM policy bindings, custom role permissions and bucket IAM configuration | [Project policy](examples/google-iam.json) |
+| Website | One set of response headers for an HTTPS HTML document | [Response headers](examples/portal.example.com.txt) |
+
+For cloud data, use a JSON object or an array of objects. Azure lists in a top-level `value` array are also supported. File mode automatically recognizes supported structures. Paste mode checks the selected provider. Use up to 30 files per scan, up to 5 MB each and up to 20 MB combined. Use smaller batches for large reports. The app stops if it exceeds its check or finding limits.
+
+### AWS
+
+Use the JSON view of a policy or the exported role details. Include the full policy document to check the statements. Supported keys include `Statement`, `PolicyDocument`, `PolicyVersion.Document`, `AssumeRolePolicyDocument`, `RolePolicyList`, `UserPolicyList`, `GroupPolicyList`, `Policies`, `Roles` and the account authorization detail lists. For policies with multiple versions, the analyzer reads the default version. A list of attached policies alone can only be checked for the AWS-managed AdministratorAccess policy. S3 settings use `PublicAccessBlockConfiguration` or its four Boolean fields directly.
+
+### Azure
+
+Use JSON from role definitions, assignments or storage account properties. CSV files from the portal need to be exported as JSON records first. Include a role definition name and scope for assignments. The analyzer also recognizes the built-in role IDs for Owner, Contributor, User Access Administrator and Role Based Access Control Administrator. Include the principal name or ID for identification. Custom roles can use `permissions[].actions`, `permissions[].dataActions` and their exclusions, or the corresponding top-level role fields. Wildcard checks on role definitions only flag full wildcards without exclusions.
+
+### Google Cloud
+
+Use policy JSON with `bindings` containing `role` and `members`. Custom role JSON can supply `includedPermissions`. Bucket settings use `iamConfiguration.uniformBucketLevelAccess.enabled`. Name the file after the resource or project if the policy omits that information. The report shows the role and binding position so you can find the original assignment without copying a full membership list.
+
+### Website
+
+For a page you manage, open the browser's Network panel, select the HTML document and find its response headers. Copy the response fields as one name and value per line, keeping all security headers. The HTTP status line is optional. Omit Set-Cookie, other sensitive values, request headers, response bodies and redirects. Use a separate text file for each page. The app checks Content-Security-Policy presence, Strict-Transport-Security max-age, basic frame protections, X-Content-Type-Options and Referrer-Policy. Missing data can look like a missing protection. A URL alone is insufficient.
+
+## Interpreting results
+
+- The pass rate is the rounded percentage of evaluated checks that passed. Missing evidence for extended controls is excluded and counted as unknown. A check can run once for each relevant statement, binding or setting, so the total varies by input. All checks have equal weight. A high pass rate can still include a critical finding.
+- Each finding identifies a configuration pattern for review. Verify it against the original resource and the intended use. The tool does not establish actual public exposure or compute effective access. Inheritance, conditions, explicit denies, policy boundaries and other controls can change access.
+- The tool evaluates recognized fields only. A partial coverage notice appears for detected unsupported records and conditional permissions. Unknown fields can be ignored without a notice. Inspect **Rule library** for the exact scope. A clean report cannot establish that the configuration or the live environment is secure.
+- Website checks cover supplied headers only. The app does not crawl sites, test application behavior, verify TLS or perform penetration testing.
+- **Open**, **Reviewed** and **Accepted** are local triage labels. They do not change your infrastructure or pass rate. After making approved changes, review a fresh export.
+- The app does not persist scan history or send requests. Reloading clears the tab's working state. Downloaded reports can contain identifiers, resource names, scopes, file names and evidence. Handle them as sensitive information.
+
+## Source and checks
+
+The source is under `src/`. The analyzer is in `src/review.js` and `src/controls.js`. The offline command is `strata.js`. To rebuild the single file, run `node build.js` from the project directory with Node.js 24. Use `node build.js --live` for the server frontend, then `node server/server.js` to run without Docker. The build uses only built-in modules. It embeds the local assets and updates the content security policy for the bundled script.
+
+Run the following checks from the project directory.
+
+- `node --test tests/*.test.js` runs the rule, command-line, event, storage and notification tests on Node.js 24.
+- `python tests/browser.py` exercises imports, filters, reports, history, mobile layout and offline operation. This optional integration test requires Python, Playwright and Chromium.
+
+- `python tests/ai-browser.py` checks AI reviews, masked exports, input coverage and mobile behavior. It uses the same test dependencies.
+
+- `python tests/live-browser.py` checks the running Compose service. Use an isolated local project with webhooks disabled. The test adds synthetic alerts and acknowledges a test record.
+
+The packaged font is Inter under the SIL Open Font License. Interface icons are from Lucide. The full license notices are included in `src/assets/` and in the HTML file. Provider marks identify their respective services.

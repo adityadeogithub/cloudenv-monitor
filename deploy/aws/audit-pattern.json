@@ -1,0 +1,16 @@
+{
+  "detail-type": [
+    "AWS API Call via CloudTrail",
+    "AWS Console Sign In via CloudTrail"
+  ],
+  "detail": {
+    "eventName": [
+      "ConsoleLogin", "StopLogging", "DeleteTrail", "DeleteDetector",
+      "DisableSecurityHub", "StopConfigurationRecorder", "CreateAccessKey",
+      "UpdateAssumeRolePolicy", "PutRolePolicy", "PutUserPolicy", "PutGroupPolicy",
+      "CreatePolicyVersion", "SetDefaultPolicyVersion", "DeletePublicAccessBlock",
+      "DeleteAccountPublicAccessBlock", "PutBucketPolicy", "AuthorizeSecurityGroupIngress",
+      "AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy"
+    ]
+  }
+}

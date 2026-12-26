@@ -1,0 +1,7 @@
+{
+  "name": "strata-pubsub-relay",
+  "private": true,
+  "engines": { "node": "22.x" },
+  "main": "index.js",
+  "dependencies": { "@google-cloud/functions-framework": "^4.0.0" }
+}

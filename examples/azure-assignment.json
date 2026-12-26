@@ -1,0 +1,5 @@
+{
+  "principalName": "Data team",
+  "roleDefinitionName": "Owner",
+  "scope": "/subscriptions/example"
+}

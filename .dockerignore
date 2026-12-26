@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!build.js
+!server/
+!server/*.js
+!src/
+!src/*.js
+!src/*.css
+!src/template.html
+!src/assets/
+!src/assets/**

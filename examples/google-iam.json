@@ -1,0 +1,10 @@
+{
+  "bindings": [
+    {
+      "role": "roles/editor",
+      "members": [
+        "group:team@example.com"
+      ]
+    }
+  ]
+}

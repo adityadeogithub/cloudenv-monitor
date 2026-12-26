@@ -1,0 +1,30 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const {normalize}=require('../server/detect.js');
+test('Pub/Sub relay forwards the wrapper, limits destination and propagates failures',async()=>{
+  let handler;
+  const env={STRATA_ENDPOINT:'https://example.invalid/api/events/gcp',STRATA_GCP_KEY:'test-key'};
+  const event={data:{message:{messageId:'ex',data:Buffer.from(JSON.stringify(require('../examples/events/gcp.json'))).toString('base64')}}};
+  const script=fs.readFileSync(path.join(__dirname,'../deploy/gcp/index.js'),'utf8');
+  let ok=true,calls=0;
+  const fetch=async(url,options)=>{
+    calls++;
+    assert.equal(url.href,env.STRATA_ENDPOINT);
+    assert.equal(options.headers['X-Strata-Key'],'test-key');
+    assert.equal(options.redirect,'error');
+    const alerts=normalize('gcp',JSON.parse(options.body));
+    assert.equal(alerts.length,1);
+    assert.equal(alerts[0].level,'High');
+    return {ok,status:503};
+  };
+  vm.runInNewContext(script,{URL,AbortSignal,fetch,process:{env},require:()=>({cloudEvent(name,fn){handler=fn}})});
+  await handler(event);
+  ok=false;
+  await assert.rejects(handler(event),/HTTP 503/);
+  env.STRATA_ENDPOINT='http://example.invalid/api/events/gcp';
+  await assert.rejects(handler(event),/Invalid/);
+  assert.equal(calls,2);
+});

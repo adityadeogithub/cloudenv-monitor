@@ -1,0 +1,39 @@
+[
+  {
+    "type": "Microsoft.CognitiveServices/accounts",
+    "name": "customer-assist",
+    "kind": "OpenAI",
+    "properties": {
+      "publicNetworkAccess": "Enabled",
+      "networkAcls": {
+        "defaultAction": "Allow"
+      },
+      "disableLocalAuth": true,
+      "restrictOutboundNetworkAccess": true
+    }
+  },
+  {
+    "type": "Microsoft.CognitiveServices/accounts/raiPolicies",
+    "name": "support-filters",
+    "properties": {
+      "contentFilters": [
+        {
+          "name": "Hate",
+          "source": "Prompt",
+          "enabled": true,
+          "blocking": false
+        }
+      ]
+    }
+  },
+  {
+    "type": "Microsoft.MachineLearningServices/workspaces",
+    "name": "ml-production",
+    "properties": {
+      "publicNetworkAccess": "Disabled",
+      "managedNetwork": {
+        "isolationMode": "AllowOnlyApprovedOutbound"
+      }
+    }
+  }
+]

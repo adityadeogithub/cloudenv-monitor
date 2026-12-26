@@ -1,0 +1,28 @@
+version: "3.8"
+services:
+  strata:
+    image: strata:3.0.0
+    read_only: true
+    cap_drop:
+      - ALL
+    volumes:
+      - alerts:/data
+    networks:
+      - monitoring
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.strata_store == true
+      update_config:
+        order: stop-first
+      rollback_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+networks:
+  monitoring:
+    driver: overlay
+volumes:
+  alerts:
+    driver: local

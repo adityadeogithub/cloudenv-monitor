@@ -1,0 +1,27 @@
+[
+  {
+    "name": "projects/sample/locations/us-central1/endpoints/123",
+    "displayName": "assistant-v2",
+    "predictRequestResponseLoggingConfig": {
+      "enabled": true,
+      "samplingRate": 0.1
+    },
+    "deployedModels": [
+      {
+        "enableAccessLogging": false
+      }
+    ]
+  },
+  {
+    "name": "projects/sample/locations/us-central1-a/instances/ml-lab",
+    "gceSetup": {
+      "disablePublicIp": true,
+      "enableIpForwarding": false,
+      "shieldedInstanceConfig": {
+        "enableSecureBoot": false,
+        "enableIntegrityMonitoring": true,
+        "enableVtpm": true
+      }
+    }
+  }
+]

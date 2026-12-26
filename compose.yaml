@@ -1,0 +1,22 @@
+name: strata
+services:
+  strata:
+    image: strata:3.0.0
+    build: .
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${STRATA_PORT:-8787}:8787"
+    volumes:
+      - alerts:/data
+    environment:
+      STRATA_RETENTION_DAYS: "${STRATA_RETENTION_DAYS:-30}"
+      STRATA_MIN_SEVERITY: "${STRATA_MIN_SEVERITY:-High}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    stop_grace_period: 20s
+volumes:
+  alerts:

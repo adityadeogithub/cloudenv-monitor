@@ -1,0 +1,36 @@
+# Local state, keys and customer data
+data/
+secrets/
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.key
+*.pem
+*.p12
+*.pfx
+*.db
+*.db-*
+*.log
+*.kubeconfig
+.aws/
+.azure/
+.kube/
+credentials*.json
+service-account*.json
+reports/
+snapshots/
+strata-report-*
+strata-demo-report-*
+
+# Generated outputs and development files
+/dashboard.html
+*.zip
+*.bundle
+scratch/
+.cache/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store

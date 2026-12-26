@@ -1,0 +1,34 @@
+[
+  {
+    "name": "SupportGuardrail",
+    "guardrailId": "sample01",
+    "contentPolicy": {
+      "filters": [
+        {
+          "type": "PROMPT_ATTACK",
+          "inputEnabled": true,
+          "inputStrength": "HIGH",
+          "inputAction": "NONE"
+        }
+      ]
+    },
+    "sensitiveInformationPolicy": {
+      "piiEntities": [
+        {
+          "type": "EMAIL",
+          "action": "ANONYMIZE",
+          "outputEnabled": true
+        }
+      ]
+    }
+  },
+  {
+    "NotebookInstanceName": "forecast-lab",
+    "DirectInternetAccess": "Enabled",
+    "RootAccess": "Disabled"
+  },
+  {
+    "ModelName": "fraud-classifier",
+    "EnableNetworkIsolation": false
+  }
+]

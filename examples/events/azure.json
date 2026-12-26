@@ -1,0 +1,12 @@
+{
+  "schemaId": "azureMonitorCommonAlertSchema",
+  "data": {
+    "essentials": {
+      "alertId": "example-azure-1",
+      "monitorCondition": "Fired",
+      "alertRule": "Example only · Unusual sign-in",
+      "severity": "Sev1",
+      "alertTargetIDs": ["/subscriptions/example/resourceGroups/sample"]
+    }
+  }
+}
