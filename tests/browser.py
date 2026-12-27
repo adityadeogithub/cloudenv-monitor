@@ -62,7 +62,7 @@ with sync_playwright() as playwright, TemporaryDirectory(dir=".") as downloads:
     assert count()==0
     act("reset")
     act("page",2)
-    assert "8–14" in get(".pagination").inner_text()
+    assert "11–20" in get(".pagination").inner_text()
     act("page",1)
     act("detail")
     screenshot("detail")

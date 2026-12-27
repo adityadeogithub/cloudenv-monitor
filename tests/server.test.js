@@ -100,7 +100,7 @@ test('durable outbox, retries, retention, acknowledgement and paging',t=>{
     data.detail.id='finding-'+i;
     db.put('aws','events',normalize('aws',data));
   }
-  const before=db.list('open','aws');
+  const before=db.list('open','aws',0,{limit:50});
   assert.equal(before.more,true);
   assert.equal(db.list('open','aws',before.alerts.at(-1).id).alerts.length,3);
   const {id}=db.next();
@@ -155,4 +155,54 @@ test('Entra ID flags successful risky sign-ins without retaining personal data',
   assert.equal(normalize('azure',{records:[{category:'SignInLogs',properties:r}]})[0].resource,'employee-id');
   assert.deepEqual(normalize('azure',{...r,status:{errorCode:1}}),[]);
   assert.deepEqual(normalize('azure',{...r,riskState:'remediated'}),[]);
+});
+
+test('inbox filters before paging, uses exact counts and validates sort, priority and limits',async t=>{
+  const dir=tmp(t),keys=loadKeys(dir);
+  const store=openStore(path.join(dir,'alerts.sqlite'));
+  const seed=Array.from({length:256},(_,i)=>({
+    fingerprint:'inbox-'+i,provider:i%3?'aws':'azure',source:'Fixture',title:'Review '+i,
+    resource:'Inventory '+(i%8),eventId:String(i),action:'Review',observed:null,
+    level:['Critical','High','Medium','Low'][i%4]
+  }));
+  const ids=store.put('aws','events',seed);
+  store.ack(ids[0]);
+  const app=createServer({dir,html:'test',keys});
+  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  t.after(async()=>{await app.close();store.close()});
+  const base='http://127.0.0.1:'+app.server.address().port;
+  const cookie=await require('./auth-helper').setup(base,keys.viewer);
+  async function page(params,expected=200){
+    const res=await fetch(base+'/api/alerts?'+new URLSearchParams({state:'open',...params}),{headers:{cookie}});
+    assert.equal(res.status,expected);
+    return res.json();
+  }
+  const first=await page({});
+  assert.deepEqual([first.page,first.pages,first.matched,first.alerts.length],[1,26,255,10]);
+  assert.equal(first.priorities.Critical.count,63);
+  assert.equal(first.priorities.Critical.daily.reduce((a,b)=>a+b,0),63);
+  assert.deepEqual((await page({page:999})).alerts.map(a=>a.id),[6,5,4,3,2]);
+  for(const limit of [10,20,50]){
+    const filtered=await page({priority:'Medium',limit});
+    assert.equal(filtered.matched,64);
+    assert.equal(filtered.alerts.length,limit);
+    assert.ok(filtered.alerts.every(a=>a.level==='Medium'));
+  }
+  const combined=await page({priority:'Low',provider:'azure',q:'inventory 3',sort:'oldest'});
+  assert.equal(combined.matched,seed.filter(a=>a.provider==='azure'&&a.resource==='Inventory 3').length);
+  assert.equal(combined.alerts[0].id,4);
+  assert.equal((await page({priority:'Critical',state:'acknowledged'})).matched,1);
+  assert.equal((await page({sort:'highest'})).alerts[0].level,'Critical');
+  assert.equal((await page({sort:'lowest'})).alerts[0].level,'Low');
+  assert.equal((await page({q:'%'})).matched,0);
+  for(const invalid of [{page:0},{page:1.5},{limit:51},{limit:-1},{until:-2},{priority:'Urgent'},{sort:'random'},{q:'a'.repeat(129)}])
+    await page(invalid,400);
+  store.put('aws','events',[{...seed[0],fingerprint:'new-inbox'}]);
+  const next=await page({page:2,until:first.totals.latest});
+  assert.equal(next.alerts[0].id,first.alerts.at(-1).id-1);
+  assert.equal(next.matched,255);
+  assert.equal(next.totals.open,256);
+  for(const id of ids.slice(1,6))store.ack(id);
+  const last=await page({page:26,until:first.totals.latest});
+  assert.deepEqual([last.page,last.pages,last.alerts.length],[25,25,10]);
 });

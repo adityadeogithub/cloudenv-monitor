@@ -5,7 +5,13 @@ const crypto = require('node:crypto');
 const read = file => fs.readFileSync('src/' + file,'utf8').replaceAll('\r\n','\n');
 const mark = read('assets/mark.svg').trim();
 const font = fs.readFileSync('src/assets/inter.woff2').toString('base64');
-const style = read('style.css').replace('__FONT__',font)+(live?read('alerts.css')+read('azure.css'):'');
+// Use the same locally drawn contour lines on the navigation rail and the sign-in screen.
+const contours=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 320">
+  <g fill="none" stroke="#5299ff" stroke-width="1.2">
+  ${Array.from({length:35},(_,i)=>`<path opacity="${0.25+i/100}" d="M-10 ${98+i*5} C138 ${-80+i*6} 262 ${290+i*5} 450 ${8+i*6}"/>`).join('')}
+  </g></svg>`).toString('base64');
+const css=file=>read(file).replace('__FONT__',font).replace('__CONTOURS__',contours);
+const style = css('style.css')+(live?read('alerts.css')+read('azure.css'):'');
 const script = [
   '"use strict";',
   'const liveMode='+live+';',
@@ -29,7 +35,7 @@ if(live){
   const login={
     USER:icon('user'),LOCK:icon('lock-keyhole'),KEY:icon('key-round'),EYE:icon('eye'),ARROW:icon('arrow-right'),
     CLOUD:icon('cloud'),SERVER:icon('server'),DB:icon('database'),
-    STYLE:read('login.css').replace('__FONT__',font),
+    STYLE:css('login.css'),
     SCRIPT:code,MARK:files.MARK,LICENSES:licenses,
     DIGEST:crypto.createHash('sha256').update(code).digest('base64')
   };

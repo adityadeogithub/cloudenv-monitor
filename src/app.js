@@ -1,7 +1,7 @@
 const {levels, providers, rules} = Review;
-const colors = ['#F0475B','#FF883E','#F9C340','#488BFA'];
+const colors = ['#eb435a','#f57c32','#eaae1a','#3283ef'];
 const pageInfo = {
-  ...(liveMode?{alerts:['Alerts','activity']}:{}),
+  ...(liveMode?{alerts:['Alerts','inbox']}:{}),
   overview:['Overview','layout-dashboard'],
   ai:['AI security','bot'],
   history:['Scan history','history'],
@@ -33,7 +33,7 @@ const timeLabel = (ms,short=false)=>{
 const demo = {id:0,name:'Demo workspace',demo:true,time:Date.now(),...Review.scan(demoInputs())};
 let active=demo, scans=[demo], nextId=1, view=liveMode?'alerts':'overview', popupName='', noticeTimer;
 let filters, draft=null, alertTarget;
-const pageSize=7;
+let pageSize=10;
 function resetFilters() {
   filters={q:'',provider:'',severity:'',status:'',page:1,sort:'severity',direction:1};
 }
@@ -47,16 +47,15 @@ function toast(message) {
 function render() {
   closePopup();
   document.title='Strata · '+(view==='overview'?'Security overview':pageInfo[view][0]);
-  header.innerHTML=`<div class="container topbar">
-    <button class="wordmark" data-action="navigate" data-val="overview" aria-label="Strata overview">${mark}Strata</button>
+  header.innerHTML=`<div class="rail">
+    <button class="wordmark" data-action="navigate" data-val="${liveMode?'alerts':'overview'}" aria-label="Strata home">${mark}Strata</button>
     <nav aria-label="Main navigation">${Object.entries(pageInfo).map(([id,[label,ic]])=>
-      `<button class="nav-item ${id===view?'current':''}" ${id===view?'aria-current="page"':''} data-action="navigate" data-val="${id}">${icon(ic,17)}${label}</button>`).join('')}</nav>
+      `${id==='overview'?'<span class="nav-label">Configuration scans</span>':id==='alerts'?'<span class="nav-label">Monitoring</span>':''}
+       <button class="nav-item ${id===view?'current':''}" ${id===view?'aria-current="page"':''} data-action="navigate" data-val="${id}">${icon(ic,18)}${label}</button>`).join('')}</nav>
     <div class="tools">
-      ${view==='alerts'?alertTools():`<button class="icon-btn" data-action="guide" aria-label="Input guide" title="Input guide">${icon('circle-question-mark',21)}</button>
-      <span class="divider"></span>
-      <button class="workspace" title="Switch scans" data-action="menu" data-val="workspace" aria-haspopup="true" aria-expanded="false">
-        <span class="profile">${icon(active.demo?'layers':'shield-check',18)}</span><span class="crop">${esc(active.name)}</span>${icon('chevron-down',15)}
-      </button>`}
+      ${view==='alerts'?alertTools():`<button class="workspace" title="Switch scans" data-action="menu" data-val="workspace" aria-haspopup="true" aria-expanded="false">
+        <span class="profile">${icon(active.demo?'layers':'shield-check',17)}</span><span class="crop">${esc(active.name)}</span>${icon('chevron-down',15)}
+      </button><button class="rail-link" data-action="guide" aria-label="Input guide" title="Input guide">${icon('circle-question-mark',18)}<span>Input guide</span></button>`}
       ${liveMode?signOutTool():''}
     </div>
   </div>`;
@@ -85,14 +84,14 @@ function gauge() {
   const end=point(rate,98).split(' ');
   return `<div class="gauge">
     <svg viewBox="0 0 236 144" aria-label="Pass rate ${active.score===null?"unknown":active.score+" percent"}" role="img">
-      <defs><linearGradient id="score-gradient" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#83A7FF"/><stop offset=".48" stop-color="#506AFF"/><stop offset="1" stop-color="#4339EE"/></linearGradient></defs>
+      <defs><linearGradient id="score-gradient" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#55c7fd"/><stop offset=".48" stop-color="#3983f8"/><stop offset="1" stop-color="#2458dc"/></linearGradient></defs>
       <g stroke-linecap="round" fill="none" stroke-width="17">
         <path d="${arc(1)}" stroke="#E9ECF5"/>
         ${rate? `<path d="${arc(rate)}" stroke="url(#score-gradient)"/>`:''}
       </g>
       ${Array.from({length:41},(_,i)=>`<path d="M${point(i/40,i%5===0?74:78)} L${point(i/40,83)}" stroke="${i<=rate*40?'#aab8fc':'#d7dceb'}" stroke-width="${i%5===0?'1.75':'1.25'}"/>`).join('')}
       <circle cx="${end[0]}" cy="${end[1]}" r="8.5" fill="white" class="needle"/>
-      <circle cx="${end[0]}" cy="${end[1]}" r="5.4" fill="#4946f5"/>
+      <circle cx="${end[0]}" cy="${end[1]}" r="5.4" fill="#2458dc"/>
     </svg>
     <div class="score">${active.score===null?'—':active.score+'<span>%</span>'}</div>
   </div>`;
@@ -154,15 +153,19 @@ function rulePage(){
     `<section class="panel card" id="results"><div class="table-top"><h2>Rules <span class="count" id="count"></span></h2>${toolbar()}</div><div id="rows"></div></section>`;
 }
 function historyPage(){
+  const pages=Math.ceil(scans.length/pageSize);
+  filters.page=Math.min(filters.page,pages);
+  const start=(filters.page-1)*pageSize;
   return heading('Scan history','Scans stay in this tab until you reload or close it.')+
-  `<section class="card panel"><div class="table-top"><h2>Scans <span class="count">${scans.length}</span></h2></div>
+  `<section class="card panel" id="results"><div class="table-top"><h2>Scans <span class="count">${scans.length}</span></h2></div>
     <div class="scroll"><table class="history"><thead><tr><th>Scan name</th><th>Created</th><th>Environments</th><th>Pass rate</th><th>Findings</th><th></th></tr></thead><tbody>
-      ${scans.map(s=>`<tr data-action="switch" data-val="${s.id}"><td class="finding"><button class="row-name">${esc(s.name)}</button></td>
+      ${scans.slice(start,start+pageSize).map(s=>`<tr data-action="switch" data-val="${s.id}"><td class="finding"><button class="row-name">${esc(s.name)}</button></td>
         <td>${timeLabel(s.time)}</td>
         <td><span class="icons">${providers.filter(p=>p in s.counts).map(p=>`<span title="${p}">${logo(p)}</span>`).join('')}</span></td>
         <td>${s.score===null?'Unknown':s.score+'%'}</td><td>${s.findings.length}</td>
         <td class="history-controls">${!s.demo?`<button class="icon-btn" data-action="remove" data-val="${s.id}" aria-label="Delete ${esc(s.name)}">${icon('trash-2',17)}</button>`:''}${icon('chevron-right',17)}</td></tr>`).join('')}
     </tbody></table></div>
+    ${pagination(start,scans.length,pages,'scans')}
   </section>`;
 }
 function matches() {
@@ -201,12 +204,26 @@ function drawRows() {
   <button class="btn" data-action="${empty?'navigate':'reset'}" data-val="rules">${empty?'Rule library':'Clear filters'}</button></div>`}`;
 }
 function pagination(start,n,pages,noun) {
-  const current=filters.page;
-  const pagesShown = Array.from({length:pages},(_,i)=>i+1).filter(i=>i===1||i===pages||Math.abs(i-current)<=1||pages<=5);
-  return `<div class="pagination"><span>Showing <b>${start+1}–${Math.min(start+pageSize,n)}</b> of <b>${n}</b> ${noun}</span>
-    <div><button aria-label="Previous page" data-action="page" data-val="${current-1}" ${current===1?'disabled':''}>${icon('chevron-left',16)}</button>
-    ${pagesShown.map((i,idx)=>(i>pagesShown[idx-1]+1?'<span>…</span>':'')+`<button ${current===i?'aria-current="page"':''} data-action="page" data-val="${i}">${i}</button>`).join('')}
-    <button aria-label="Next page" data-action="page" data-val="${current+1}" ${current>=pages?'disabled':''}>${icon('chevron-right',16)}</button></div></div>`;
+  const live=view==='alerts';
+  const size=live?liveData.limit:pageSize;
+  const current=live?liveData.page:filters.page;
+  const pageButton=(number,label,content,disabled=false)=>`<button aria-label="${label}"
+    ${live?'data-live="page" data-id':'data-action="page" data-val'}="${number}"
+    ${disabled?'disabled':number===current?'aria-current="page"':''}>${content}</button>`;
+  const center=Math.max(3,Math.min(current,pages-2));
+  const visible=pages<=5?Array.from({length:pages},(_,i)=>i+1):[1,center-1,center,center+1,pages];
+  return `<div class="pagination">
+    <div class="page-info">
+      <label>Rows per page<select aria-label="Rows per page" data-size="${live?'alerts':'scan'}">
+        ${[10,20,50].map(v=>`<option ${size===v?'selected':''}>${v}</option>`).join('')}
+      </select></label>
+      <span role="status"><b>${n?start+1:0}–${Math.min(start+size,n)}</b> of <b>${n}</b> ${noun}</span>
+    </div>
+    <div class="page-list" role="group" aria-label="Page navigation">
+      ${pageButton(current-1,'Previous page',icon('chevron-left',16),current===1)}
+      ${visible.map((i,k)=>(i-visible[k-1]>1?'<span>…</span>':'')+pageButton(i,'Page '+i,i)).join('')}
+      ${pageButton(current+1,'Next page',icon('chevron-right',16),current>=pages)}
+    </div></div>`;
 }
 function closePopup() {
   popup.hidden=true;
@@ -442,9 +459,17 @@ function applyFilter(key,value) {
 }
 function selectPage(value) {
   filters.page=Number(value);
-  drawRows();
-  if(byId('results').getBoundingClientRect().top<0) byId('results').scrollIntoView({block:'start'});
+  if(view==='history')render();
+  else drawRows();
+  const results=byId('results');
+  if(results.getBoundingClientRect().top<0) results.scrollIntoView({block:'start'});
 }
+document.addEventListener('change',e=>{
+  if(e.target.dataset.size==='scan'){
+    pageSize=Number(e.target.value);
+    selectPage(1);
+  }
+});
 document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-action]');
   if (!btn) {

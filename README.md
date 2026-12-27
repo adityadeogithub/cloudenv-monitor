@@ -1,5 +1,5 @@
 # cloudenv-monitor
-**Strata 3.2** monitors one Azure tenant directly and receives forwarded AWS, Azure and Google Cloud events. Docker Compose starts the dashboard and the Azure worker together.
+**Strata 3.3** monitors one Azure tenant directly and receives forwarded AWS, Azure and Google Cloud events. Docker Compose starts the dashboard and the Azure worker together.
 
 ## Start the live alert service
 
@@ -26,6 +26,12 @@ docker compose exec strata node server/keys.js viewer
 Choose a username and a unique password of at least 12 characters. Select **Create account**. Keep your Compose project name and volumes when updating.
 
 **Returning to Strata.** Use your username and password. You do not need a terminal or viewer key. For a trusted device, select **Keep me signed in for 30 days** in a regular browser window. Otherwise the session lasts up to 12 hours. **Sign out** ends the current session. See [account recovery](DEPLOYMENT.md#account-recovery) if you lose access.
+
+## Review alerts
+
+Open **Alerts** to see the newest open alerts first. Select a priority card or use **All priorities** to show Critical, High, Medium or Low alerts. Choose a provider and a status to narrow the results. Use **Search alerts** to find a title, source, resource or alert number. The sort menu lets you show the highest priority or oldest alert first.
+
+The inbox starts at **10 rows per page**. Select 20 or 50 in the footer, or use the numbered buttons to move between pages. The same controls are available in scan findings, AI findings, scan history and the rule library. Scan exports still include every matching row in the selected scope.
 
 ## Connect Azure
 
@@ -116,6 +122,8 @@ Run the following checks from the project directory.
 - `python tests/browser.py` exercises imports, filters, reports, history, mobile layout and offline operation. This optional integration test requires Python, Playwright and Chromium.
 
 - `python tests/ai-browser.py` checks AI reviews, masked exports, input coverage and mobile behavior. It uses the same test dependencies.
+
+- Run `node build.js --live` and then `python3 tests/inbox-browser.py` to test the inbox against 256 synthetic alerts, including a new arrival during pagination. Add `--screens` to capture desktop and mobile layouts under `scratch/`. No cloud account is required.
 
 - `python tests/live-browser.py` checks the running Compose service. Use a fresh isolated project with webhooks disabled. Export a unique `COMPOSE_PROJECT_NAME` starting with `strataauth` and a free `STRATA_PORT` before starting Compose and running the test. The test creates an administrator, adds synthetic alerts and acknowledges a test record.
 

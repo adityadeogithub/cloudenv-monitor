@@ -25,14 +25,15 @@ function azureBanner(){
   const {subs,issues,count,label}=azureSummary();
   const active=azureState?.connected;
   const issue=azureState?.error||issues;
-  const title=active?'Microsoft Azure':azureState?.error?'Azure worker unavailable':'Monitor your Azure environment';
-  const description=active?azureState.error||azQuantity(subs.length,'subscription')+' · '+azQuantity(count,'resource')+' in inventory'+(issues?' · '+azIssueCount(issues):''):
-    azureState?.error||'Connect an app registration to check roles, resource settings and security alerts.';
-  return `<section class="az-banner" id="azure-banner">
-    <span class="az-logo">${logo('Azure')}</span>
-    <div class="az-copy"><b>${title}</b>${active?`<span class="az-chip ${issue?'warn':''}">${label}</span>`:''}<small>${esc(description)}</small></div>
-    <button class="btn" data-az="${active?'manage':issue?'retry':'connect'}">${icon(active?'settings-2':issue?'refresh-cw':'plug',16)}${active?'Manage Azure':issue?'Retry':'Connect Azure'}</button>
-  </section>`;
+  const description=active?azureState.error||azQuantity(subs.length,'subscription')+' · '+azQuantity(count,'resource')+(issues?' · '+azIssueCount(issues):''):
+    azureState?.error||latestFeed('azure');
+  return `<div class="azure-feed" id="azure-banner">
+    <button class="feed" data-live="source" data-id="azure" aria-pressed="${inbox.provider==='azure'}" title="${latestFeed('azure')}">
+      ${logo('Azure')}<span class="feed-copy"><b>Microsoft Azure${active?`<span class="az-chip ${issue?'warn':''}">${label}</span>`:''}</b>
+        <small title="${esc(description)}">${esc(description)}</small></span>
+    </button>
+    <button class="btn" data-az="${active?'manage':issue?'retry':'connect'}">${icon(active?'settings-2':issue?'refresh-cw':'plug',15)}${active?'Manage Azure':issue?'Retry':'Connect Azure'}</button>
+  </div>`;
 }
 function paintAzure(){
   const banner=byId('azure-banner');

@@ -14,24 +14,41 @@
     <section class="brand">
       <div class="wordmark"><img src="data:image/svg+xml;base64,__MARK__" alt=""> Strata</div>
       <div class="art" aria-hidden="true">
-        <svg class="orbit" viewBox="0 0 400 340" fill="none">
+        <svg viewBox="0 0 540 392" fill="none">
           <defs>
-            <radialGradient id="glow"><stop stop-color="#a9ceff" stop-opacity=".5"/><stop offset="1" stop-color="#6388ff" stop-opacity="0"/></radialGradient>
-            <linearGradient id="badge" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#a6ffff"/><stop offset=".45" stop-color="#83acff"/><stop offset="1" stop-color="#e1d3ff"/></linearGradient>
-            <linearGradient id="inner" x1="0" x2=".5" y1="0" y2="1"><stop stop-color="#8cbbff"/><stop offset="1" stop-color="#4044dc"/></linearGradient>
+            <linearGradient id="glass" x1="0" x2=".68" y1="0" y2="1">
+              <stop stop-color="#5de6ff"/><stop offset=".48" stop-color="#4389ff"/><stop offset="1" stop-color="#325ffd"/>
+            </linearGradient>
+            <linearGradient id="edge">
+              <stop stop-color="#224fcb"/><stop offset=".49" stop-color="#6caeff"/><stop offset=".51" stop-color="#375ffd"/><stop offset="1" stop-color="#173cad"/>
+            </linearGradient>
+            <linearGradient id="rim">
+              <stop stop-color="#51c9ff"/><stop offset=".5" stop-color="#d3faff"/><stop offset="1" stop-color="#5179ff"/>
+            </linearGradient>
+            <radialGradient id="sky"><stop stop-color="#3689ff" stop-opacity=".7"/><stop offset="1" stop-color="#1548ef" stop-opacity="0"/></radialGradient>
+            <path id="slab" d="M114 143Q96 133 114 123L252 48Q270 38 288 48L426 123Q444 133 426 143L288 218Q270 228 252 218Z"/>
+            <g id="deck">
+              <path d="M105 133V149Q105 155 114 160L252 235Q270 245 288 235L426 160Q435 155 435 149V133L270 214Z" fill="url(#edge)" stroke="#70afff"/>
+              <use href="#slab" fill="url(#glass)" stroke="url(#rim)" stroke-width="2"/>
+              <use href="#slab" transform="translate(27 13.3) scale(.9)" stroke="#adf3ff" opacity=".42" stroke-dasharray="3 4"/>
+            </g>
           </defs>
-          <circle cx="200" cy="170" r="168" fill="url(#glow)"/>
-          <g stroke="#dbe5ff">
-            <circle cx="200" cy="170" r="147" opacity=".27"/>
-            <circle cx="200" cy="170" r="112" opacity=".4" stroke-dasharray="3 6"/>
-            <circle cx="200" cy="170" r="82" opacity=".25" fill="#ffffff" fill-opacity=".18"/>
-            <ellipse cx="200" cy="170" rx="194" ry="66" transform="rotate(-30 200 170)" opacity=".3"/>
+          <ellipse cx="270" cy="203" rx="270" ry="194" fill="url(#sky)"/>
+          <g stroke="#639bff" stroke-width="1.2" opacity=".8" stroke-dasharray="4 6">
+            <path d="M65 102V193L230 284M474 70V183L324 266M461 310L270 205L91 304"/>
+            <use href="#slab" transform="translate(-54 85) scale(1.2)"/>
           </g>
-          <g fill="#c5e8ff"><circle cx="285" cy="50" r="3"/><circle cx="80" cy="255" r="4"/><circle cx="348" cy="168" r="3"/><circle cx="199" cy="282" r="3"/><circle cx="141" cy="75" r="3"/></g>
-          <path d="M200 105C218 117 236 124 256 127V164Q256 204 200 235Q144 204 144 164V127Q175 122 200 105Z" fill="url(#badge)" stroke="#e3f2ff" stroke-width="2"/>
-          <path d="M200 115Q223 130 247 134V164Q247 199 200 225Q153 199 153 164V134Q176 130 200 115Z" fill="url(#inner)" stroke="#415be8"/>
-          <path d="M200 116Q222 130 246 135V164Q246 198 200 224Z" fill="#3043db" opacity=".23"/>
-          <path d="M179 166L194 181L222 151" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+          <use href="#deck" y="113" opacity=".57"/>
+          <use href="#deck" y="58" opacity=".84"/>
+          <use href="#deck"/>
+          <g transform="matrix(1.22 0 0 .9 270 132)" stroke="white" stroke-width="6" stroke-linejoin="round">
+            <path d="M0 -65Q24 -49 58 -49V-9Q58 40 0 72Q-58 40 -58 -9V-49Q-24 -49 0 -65Z" fill="#3876f2" fill-opacity=".48"/>
+            <path d="M-23 0L-6 17L27 -18" stroke-linecap="round" stroke-width="9"/>
+          </g>
+          <g fill="#c7f5ff" stroke="#558dff" stroke-width="3">
+            <circle cx="65" cy="193" r="5"/><circle cx="474" cy="183" r="5"/><circle cx="91" cy="304" r="5"/>
+            <circle cx="177" cy="53" r="4"/><circle cx="358" cy="348" r="4"/>
+          </g>
         </svg>
         <span class="node one">__CLOUD__</span><span class="node two">__DB__</span><span class="node three">__SERVER__</span>
       </div>
@@ -39,6 +56,7 @@
     </section>
     <section class="access">
       <div class="mobile-mark"><img src="data:image/svg+xml;base64,__MARK__" alt=""> Strata</div>
+      <div class="access-icon" aria-hidden="true">__LOCK__</div>
       <h1><span class="login">Welcome back</span><span class="setup">Create your account</span></h1>
       <p class="lead login">Sign in to your Strata dashboard.</p>
       <p class="lead setup">Set up the administrator for this Strata server.</p>

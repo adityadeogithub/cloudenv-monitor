@@ -1,4 +1,4 @@
-# Strata 3.2 · Cloud alerting
+# Strata 3.3 · Cloud alerting
 
 Compose runs the Strata dashboard, receiver, SQLite store and notification worker in the `strata` service. The `azure` service polls an authorized Microsoft Azure tenant after an operator connects it in the dashboard. AWS and Google Cloud require forwarded evidence.
 
@@ -16,6 +16,14 @@ Open [the local dashboard](http://127.0.0.1:8787). Follow [dashboard sign-in](DE
 If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. The web service defaults to loopback. For remote access, use the [HTTPS service](DEPLOYMENT.md#direct-https-on-a-vm) or SSH. Keep inbound 8787 closed. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the account, alert database and generated keys.
 
 The **Alerts** page is server-backed. The **Overview**, **AI security**, **Scan history** and **Rule library** pages are separate browser-side tools. They open with labeled demo data. Files you import there stay in the browser. The standalone `index.html` provides those offline tools without live alerting.
+
+### Alert inbox
+
+Priority cards count all retained open alerts across providers. The small charts group those open alerts by the UTC date they arrived for the last 14 days. Acknowledgement removes an alert from the open count and the chart. Select a card to open that priority, or use **All priorities** to filter the current status. Critical has its own filter. Priority filters and sorting only affect the dashboard. The webhook threshold is unchanged.
+
+Use **Open**, **Acknowledged** or **All** with search, provider and priority filters. Changes to these controls reset the page to 1. The number beside **Alert inbox** counts the matching alerts. While you browse older pages, Strata holds back newly received records so they do not shift page boundaries. Select **New alerts available** or return to page 1 to include them. Acknowledgements and retention still take effect while you browse.
+
+The authenticated `GET /api/alerts` endpoint accepts `priority` (Critical, High, Medium or Low), `page` (from 1), `limit` (10, 20 or 50), `sort` (newest, oldest, highest or lowest) and `q` (up to 128 characters), in addition to `state`, `provider` and the older `before` cursor. Omit priority to include all levels. It defaults to 10 records and returns `matched`, `page`, `pages` and `limit`. Pass the first response's `totals.latest` as `until` to exclude newer arrivals on later pages. Avoid logging query strings at your proxy because search terms can include resource names.
 
 ## 2. Establish a trusted delivery path
 

@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {randomUUID,timingSafeEqual}=require('node:crypto');
 const {openAccount}=require('./account.js');
+const {levels}=require('../src/review.js');
 const {loadKeys,secret}=require('./keys.js');
 const {normalize,configuration}=require('./detect.js');
 const {openStore}=require('./store.js');
@@ -153,8 +154,13 @@ function createServer({dir,html,loginHtml='Sign in',keys=loadKeys(dir),hook=null
       }
       if(req.method==='GET' && p==='/api/alerts'){
         const state=q.get('state')||'all',source=q.get('provider')||'',before=Number(q.get('before')||0);
-        if(!['open','acknowledged','all'].includes(state)||!['','aws','azure','gcp','test'].includes(source)||!Number.isSafeInteger(before)||before<0)return fail(400,'Invalid filters');
-        return json(res,200,{...store.list(state,source,before),days});
+        const priority=q.get('priority')||'',sort=q.get('sort')||'newest',search=(q.get('q')||'').trim();
+        const limit=Number(q.get('limit')??10),page=Number(q.get('page')??1),until=Number(q.get('until')??0);
+        if(!['open','acknowledged','all'].includes(state)||!['','aws','azure','gcp','test'].includes(source)||
+          !['',...levels].includes(priority)||!['newest','oldest','highest','lowest'].includes(sort)||
+          ![10,20,50].includes(limit)||!Number.isSafeInteger(page)||page<1||search.length>128||
+          ![before,until].every(n=>Number.isSafeInteger(n)&&n>=0))return fail(400,'Invalid filters');
+        return json(res,200,{...store.list(state,source,before,{priority,sort,search,page,limit,until}),days});
       }
       const command=p.match(/^\/api\/alerts\/([1-9]\d{0,14})\/(ack|retry)$/);
       if(req.method==='POST' && command){

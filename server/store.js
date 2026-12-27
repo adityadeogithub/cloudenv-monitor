@@ -10,6 +10,7 @@ function openStore(file,threshold){
     'CREATE INDEX IF NOT EXISTS deliveries ON alerts(delivery,due)',
     'CREATE INDEX IF NOT EXISTS expiry ON alerts(received)',
     'CREATE INDEX IF NOT EXISTS open_alerts ON alerts(acknowledged,provider,id)',
+    'CREATE INDEX IF NOT EXISTS priority_alerts ON alerts(level,id)',
     'CREATE TABLE IF NOT EXISTS feeds (provider TEXT NOT NULL, kind TEXT NOT NULL, received INTEGER NOT NULL, events INTEGER NOT NULL, PRIMARY KEY(provider,kind))'
   ].join(';'));
   const insert=db.prepare('INSERT INTO alerts(fingerprint,provider,source,observed,level,title,resource,action,eventId,received,delivery,due) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(fingerprint) DO NOTHING');
@@ -29,16 +30,37 @@ function openStore(file,threshold){
       return ids;
     }catch(error){db.exec('ROLLBACK');throw error}
   }
-  function list(state,provider,before) {
+  function list(state,provider,before,{priority='',page=1,limit=10,sort='newest',search='',until=0}={}) {
     const clauses=[],params=[];
     if(state==='open')clauses.push('acknowledged IS NULL');
     if(state==='acknowledged')clauses.push('acknowledged IS NOT NULL');
     if(provider){clauses.push('provider=?');params.push(provider)}
+    if(priority){clauses.push('level=?');params.push(priority)}
+    if(search){
+      clauses.push("instr(lower(title||' '||resource||' '||source||' #'||id),lower(?))>0");
+      params.push(search);
+    }
+    // While browsing older pages, keep newer arrivals from shifting the rows.
+    if(until){clauses.push('id<=?');params.push(until)}
     if(before){clauses.push('id<?');params.push(before)}
     const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
-    const rows=db.prepare('SELECT '+publicColumns+' FROM alerts'+where+' ORDER BY id DESC LIMIT 51').all(...params);
+    const matched=db.prepare('SELECT COUNT(*) AS n FROM alerts'+where).get(...params).n;
+    const pages=Math.max(1,Math.ceil(matched/limit));
+    page=Math.min(page,pages);
+    const rank="CASE level WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 ELSE 4 END";
+    const order=sort==='highest'?rank+' ASC,id DESC':sort==='lowest'?rank+' DESC,id DESC':sort==='oldest'?'id ASC':'id DESC';
+    const alerts=db.prepare('SELECT '+publicColumns+' FROM alerts'+where+' ORDER BY '+order+' LIMIT ? OFFSET ?')
+      .all(...params,limit,(page-1)*limit);
     const totals=db.prepare("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE acknowledged IS NULL) AS open, COUNT(*) FILTER (WHERE acknowledged IS NULL AND level IN ('High','Critical')) AS urgent, COUNT(*) FILTER (WHERE delivery='failed') AS failed, COUNT(*) FILTER (WHERE delivery='queued') AS queued, COALESCE(MAX(id),0) AS latest FROM alerts").get();
-    return {alerts:rows.slice(0,50),more:rows.length>50,totals,threshold:threshold||null,feeds:db.prepare('SELECT * FROM feeds').all()};
+    // Group open alerts by receipt date in UTC. Older records only contribute to the totals.
+    const today=Math.floor(Date.now()/86400000);
+    const priorities=Object.fromEntries(levels.map(level=>[level,{count:0,daily:Array(14).fill(0)}]));
+    const groups=db.prepare('SELECT level,MAX(-1,received/86400000-?) AS bucket,COUNT(*) AS n FROM alerts WHERE acknowledged IS NULL GROUP BY level,bucket').all(today-13);
+    for(const {level,bucket,n} of groups){
+      priorities[level].count+=n;
+      if(bucket>=0&&bucket<14)priorities[level].daily[bucket]=n;
+    }
+    return {alerts,matched,page,pages,limit,more:page<pages,totals,priorities,threshold:threshold||null,feeds:db.prepare('SELECT * FROM feeds').all()};
   }
   return {
     put,list,
