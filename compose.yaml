@@ -12,7 +12,7 @@ x-runtime: &runtime
 services:
   strata:
     <<: *runtime
-    image: strata:3.3.0
+    image: strata:4.0.0
     build:
       context: .
       target: web
@@ -27,7 +27,7 @@ services:
       STRATA_MIN_SEVERITY: "${STRATA_MIN_SEVERITY:-High}"
   azure:
     <<: *runtime
-    image: strata-azure:3.1.0
+    image: strata-azure:4.0.0
     build:
       context: .
       target: azure

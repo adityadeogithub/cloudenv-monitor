@@ -1,7 +1,7 @@
 version: "3.8"
 services:
   strata:
-    image: strata:3.3.0
+    image: strata:4.0.0
     read_only: true
     cap_drop:
       - ALL

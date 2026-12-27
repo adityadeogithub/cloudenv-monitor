@@ -37,6 +37,8 @@ with sync_playwright() as p:
     get('#password').fill(uuid.uuid4().hex)
     get('#submit').click()
     get('.stream-state.on').wait_for()
+    get('nav [data-val=alerts]').click()
+    get('.feed').first.wait_for()
     assert get('.feed').count()==3
     assert page.request.get(base+'/api/alerts').json()['threshold'] is None
     print('Authenticated and connected to stream')
@@ -76,7 +78,8 @@ with sync_playwright() as p:
     page.set_viewport_size({'width':390,'height':820})
     screenshot('mobile-live')
     get('nav [data-val=overview]').click()
-    assert get('#count').inner_text()=='32'
+    get('.monitor-intro').wait_for()
+    assert 'Demo scan' not in get('body').inner_text()
     get('nav [data-val=alerts]').click()
     get('[data-live=logout]').click()
     get('#username').wait_for()

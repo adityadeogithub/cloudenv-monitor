@@ -1,6 +1,6 @@
 # Strata enterprise pilot guide · Configuration ruleset 2.0
 
-Strata 3.3 also includes an event receiver and an Azure worker. See the [monitoring guide](MONITORING.md) for live alerts, deployment requirements and operational limits. The scan and report behavior described below applies to the offline scanner.
+Strata 4.0 runs a cloud monitoring console, an event receiver and a read-only Azure worker. See the [monitoring guide](MONITORING.md) for the live dashboard, JSON reports, deployment requirements and operational limits. The demonstrations, manual scans and report formats below apply to the separate offline file `index.html`.
 
 **Intended use** — An analyst can review sanitized cloud configuration exports on a managed workstation, document AI application controls and share a report with a resource owner. A release team can use the same checks on local files in a build pipeline. No customer connection, agent, live probing or model API is involved.
 

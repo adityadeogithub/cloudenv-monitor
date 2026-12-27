@@ -36,6 +36,7 @@ function azureBanner(){
   </div>`;
 }
 function paintAzure(){
+  if(view!=='alerts')return paintMonitor();
   const banner=byId('azure-banner');
   if(banner&&session)banner.outerHTML=azureBanner();
 }
@@ -54,12 +55,14 @@ async function refreshAzure(){
   const current=++azureRequest;
   clearTimeout(azureTimer);
   try{
-    const data=await azureApi('GET');
+    const data=await (await requestLive('posture')).json();
     if(current!==azureRequest)return;
-    azureState=data;
+    posture=data;
+    azureState=data.azure;
   }catch{
     if(current!==azureRequest)return;
-    azureState={error:'Check the Azure worker in Docker Compose.'};
+    posture=null;
+    azureState={error:'Could not refresh cloud checks. Check the Strata connection.'};
   }
   paintAzure();
   if(dialog.open && byId('az-report') && azureState.connected){
@@ -99,7 +102,7 @@ function azureReport(open){
     ${issue?`<p class="az-warning" role="alert">${esc(issue)}</p>`:''}
     <div class="facts"><div><span>Tenant ID</span><b>${esc(azureState.tenant)}</b></div><div><span>Client ID</span><b>${esc(azureState.client)}</b></div></div>
     ${subs.map(({id,checks},i)=>`<details class="az-sub" data-sub="${esc(id)}" ${(open?open.includes(id):!i)?'open':''}>
-      <summary>${esc(id)}</summary>
+      <summary>${esc(azureState.subscriptions[i].name||id)}</summary>
       ${Object.entries(checks).map(([k,c])=>`<div class="az-line"><b>${esc(azureFeeds[k]||k)}</b>
         <span class="${c.stale||c.error?'az-failed':''}">${c.stale?'Stale · ':''}${c.error?esc(c.error)+(c.error==='Azure HTTP 403'?' · Check read access':''):c.status==='pending'?'Checking…':(c.total??c.read)+' read · '+moment(c.at)}</span></div>`).join('')}
       ${Object.entries(checks.inventory?.byType||{}).map(([type,n])=>`<div class="az-type"><span>${esc(type)}</span><b>${n}</b></div>`).join('')}
@@ -107,8 +110,8 @@ function azureReport(open){
     <p class="hint">Inventory includes visible resources. Security checks cover selected settings and enabled alert sources. See the alert inbox for findings.</p>`;
 }
 function azureManage(){
-  modal('Azure monitoring','<div id="az-report">'+azureReport()+'</div>',
-    '<button class="text-button az-remove" data-az="remove">Disconnect Azure</button><button class="btn" data-az="connect">Update credentials</button>'+doneButton,'azure-dialog az-wide');
+  modal('Azure monitoring','<p class="az-warning" id="recheck-status" role="alert" hidden></p><div id="az-report">'+azureReport()+'</div>',
+    '<button class="text-button az-remove" data-az="remove">Disconnect Azure</button><button class="btn" data-az="connect">Update credentials</button><button class="btn primary" data-az="recheck">Check now</button>','azure-dialog az-wide');
 }
 async function changeAzure(method,body){
   clearTimeout(azureTimer);
@@ -122,6 +125,7 @@ async function changeAzure(method,body){
     const data=await azureApi(method,body);
     if(current!==azureRequest)return;
     azureState=data;
+    posture=null;
     if(dialog.open && action.isConnected) dialog.close();
     paintAzure();
     toast(data.connected?'Azure connected · Monitoring started':'Azure disconnected');
@@ -135,10 +139,30 @@ async function changeAzure(method,body){
     if(current===azureRequest)azureTimer=setTimeout(refreshAzure,2500);
   }
 }
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
   const action=e.target.closest('[data-az]')?.dataset.az;
   if(!session||!action)return;
   if(action==='retry')refreshAzure();
+  if(action==='recheck'){
+    const btn=e.target.closest('[data-az]');
+    btn.disabled=true;
+    try{
+      const res=await fetch('/api/azure/recheck',{method:'POST',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(10000)});
+      if(res.status===401)return leaveDashboard();
+      const result=await res.json();
+      if(!res.ok)throw Error(result.error||'Unable to queue checks.');
+      dialog.close();
+      toast('Azure checks queued · '+result.queued+' feeds');
+      setTimeout(()=>{if(session)refreshAzure()},7500);
+    }catch(err){
+      btn.disabled=false;
+      if(btn.isConnected){
+        const notice=byId('recheck-status');
+        notice.hidden=false;
+        notice.textContent=err.message;
+      }
+    }
+  }
   if(action==='connect')azureForm();
   if(action==='manage'&&azureState?.connected){azureManage();refreshAzure()}
   if(action==='remove')modal('Disconnect Azure?',`<p>Strata will stop polling and erase the saved app credentials. Existing alerts and the tenant binding will remain. Revoke the secret in Entra if you no longer need it.</p><div class="login-error" id="az-error" role="alert"></div>`,

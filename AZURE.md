@@ -11,13 +11,19 @@ In Azure **Access control (IAM)** grant the corresponding enterprise application
 ## Dashboard
 
 1. Use the [built-in HTTPS proxy](DEPLOYMENT.md#direct-https-on-a-vm), a private HTTPS endpoint or [SSH tunnel](DEPLOYMENT.md#3-open-the-dashboard-over-ssh) to localhost. Keep inbound 8787 restricted. Use your Strata username and password. For a new account or the first upgrade from viewer-key access, follow [dashboard sign-in](DEPLOYMENT.md#dashboard-sign-in).
-2. Choose **Alerts → Connect Azure**, enter the three values and select **Verify & connect**. The worker tests authentication and subscription discovery before saving. Keep credentials out of messages, logs, shell arguments, source control and configuration exports.
+2. Choose **Overview → Connect Azure**, enter the three values and select **Verify & connect**. The worker tests authentication and subscription discovery before saving. Keep credentials out of messages, logs, shell arguments, source control and configuration exports.
 3. Open **Manage Azure**. Check the discovered subscriptions and individual results. Review any failed checks. A successful login alone cannot establish coverage. A 401 from Entra can indicate a wrong secret value, expired secret or incorrect ID. For an empty list or 403, check IAM scope and allow time for role propagation. Some services require provider registration, enabled plans or additional permissions.
 4. Compare a known Azure event with the alert inbox. The dashboard’s local simulation does not test Azure. Set up [webhook notifications](MONITORING.md#5-deliver-notifications-when-the-dashboard-is-closed) if alerts must reach staff while the dashboard is closed.
 
 **Update credentials** verifies the replacement before switching. Rotate before expiry and then revoke the previous secret in Entra. **Disconnect Azure** stops polling, removes saved app credentials and keeps the tenant binding and historical alerts. Revoke access at the provider and handle backups separately. The dashboard’s sign-out button ends the browser session only.
 
 ## Coverage
+
+**Manage Azure → Check now** requests fresh inventory and configuration reads across the connected subscriptions. It queues eligible successful feeds and leaves pending reads, automatic retries and provider backoff in place. Wait five minutes between manual checks. The worker continues its normal activity and alert schedules. Check **Coverage** for read errors and **Check history** for completed collections.
+
+The worker waits for all pages of a policy feed before publishing its results. Only a successful, current collection contributes to **Overview**. Missing settings are listed under **Missing evidence**. A failed or stale feed is excluded until it recovers. Verify a fix against a fresh successful check of the affected setting. A finding can also disappear if the resource or subscription is no longer visible.
+
+The first observation of a configuration problem can generate an alert. A repeated observation of the same finding in consecutive successful collections leaves the existing alert unchanged. A recurrence after a clean collection can generate a new alert. The inbox retains its own history, including older configuration warnings from previous versions.
 
 | Approximate interval | Data read |
 | --- | --- |
@@ -43,4 +49,4 @@ This is a single-tenant pilot. The Strata administrator can manage the Azure con
 
 ## Verification for developers
 
-Run `node --test tests/*.test.js` with Node 24. The integration tests use synthetic Azure responses, actual local sockets, an encrypted temporary connection and a temporary SQLite store. For browser checks, install Python Playwright and Chromium, then run `node build.js --live` and `python3 tests/azure-browser.py`. No real tenant is needed.
+Run `node --test tests/*.test.js` with Node 24. The integration tests use synthetic Azure responses, actual local sockets, an encrypted temporary connection and a temporary SQLite store. For browser checks, install Python Playwright and Chromium, then run `node build.js --live`, `python3 tests/azure-browser.py` and `python3 tests/monitor-browser.py`. The last test covers two simulated subscriptions, an access denial, AI findings, report export, a manual recheck and mobile layouts. No real tenant is needed.

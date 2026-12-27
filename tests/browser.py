@@ -18,7 +18,7 @@ with sync_playwright() as playwright, TemporaryDirectory(dir=".") as downloads:
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     page.on("request", lambda req: requests.append(req.url))
-    page.set_content(app)
+    page.set_content(app,timeout=30000)
     page.evaluate("document.fonts.ready")
 
     def get(css):

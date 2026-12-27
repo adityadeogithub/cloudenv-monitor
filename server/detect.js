@@ -133,6 +133,9 @@ function normalize(provider,body) {
 
 // Forward snapshots through a separate path. Unrecognized documents fail closed.
 function configuration(provider,payload){
+  return evaluate(provider,payload).events;
+}
+function evaluate(provider,payload){
   if(!Object.hasOwn(names,provider)||!obj(payload)||!clean(payload.id)||!clean(payload.resource)||!payload.configuration)invalid();
   const resource=clean(payload.resource);
   const report=Review.scan([{label:resource,provider:names[provider],text:JSON.stringify(payload.configuration)}]);
@@ -140,10 +143,11 @@ function configuration(provider,payload){
   if(report.warnings.length || report.unknowns.length)candidates.push({level:'Medium',title:'Configuration review has incomplete evidence',resource,
     action:'Inspect the original export in the local scanner for missing fields and unverified conditions.',rule:'COVERAGE'});
   if(candidates.length>100)invalid();
-  return candidates.map((f,index)=>({
+  const events=candidates.map((f,index)=>({
     fingerprint:hash([provider,clean(payload.id),resource,f.rule,f.resource,index]),
     provider,source:'Configuration · '+f.rule,observed:date(payload.time),level:f.level,title:f.title,
     resource:f.resource,action:f.action,eventId:clean(payload.id)
   }));
+  return {events,report};
 }
-module.exports={normalize,configuration,names};
+module.exports={normalize,configuration,names,evaluate};

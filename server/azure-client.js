@@ -71,7 +71,7 @@ function project(name,row,now,hash) {
   const configuration={type:feeds[name][0],name:row.name,properties:props};
   return ['config',{id:hash([row.id,configuration]),resource:row.id,time:iso(now),configuration}];
 }
-function connector({subscription,submit,credential,request,hash,timeout}) {
+function connector({subscription,submit,credential,request,hash,timeout,assessment}) {
   if (!uuid.test(subscription))
     throw new SafeError('Invalid subscription ID');
   const sent=new Map();
@@ -88,6 +88,8 @@ function connector({subscription,submit,credential,request,hash,timeout}) {
     }
     if (name==='monitor') link+='&timeRange=1h&monitorCondition=Fired&pageCount=100';
     const counts={read:0,sent:0,created:0};
+    const batch=assessment?.(name);
+    const seen=new Set();
     let rejected=0;
     for (const [id,expiry] of sent) if (expiry<=now) sent.delete(id);
     for (let page=0;link;page++) {
@@ -122,18 +124,20 @@ function connector({subscription,submit,credential,request,hash,timeout}) {
         if (!item) continue;
         const [kind,body]=item;
         const id=kind==='config'?body.id:hash(body);
-        if (sent.has(id)) continue;
-        const {status,body:reply}=await submit(kind,body);
+        if (batch?seen.has(id):sent.has(id)) continue;
+        const {status,body:reply}=batch?await batch.stage(body):await submit(kind,body);
         if (status===422 || status===413) {rejected++; continue}
         if (status!==200) throw new SafeError('Strata HTTP '+status);
         if (reply.accepted!==true || !Number.isInteger(reply.created)) throw new SafeError('Unexpected Strata response');
         counts.sent++;
         counts.created+=reply.created;
+        if(batch){seen.add(id);continue}
         if (sent.size>=20000) sent.delete(sent.keys().next().value);
         sent.set(id,now+HOUR);
       }
     }
     if (rejected) throw new SafeError(rejected+' incomplete or rejected records. Check the source and payload size.');
+    if(batch)Object.assign(counts,await batch.complete(counts.sent));
     if (name==='inventory') {
       const summary=Object.create(null);
       for (const r of catalog.values()) {
@@ -185,7 +189,7 @@ function identity(config,request,timeout,clock=Date.now) {
     return pending;
   }};
 }
-async function discover(config,credential,request,timeout) {
+async function discover(config,credential,request,timeout,names) {
   const base=ARM+'/subscriptions?';
   let link=base+'api-version=2022-12-01';
   const ids=new Set();
@@ -202,6 +206,7 @@ async function discover(config,credential,request,timeout) {
       if (row.state!=='Enabled' || !uuid.test(row.subscriptionId||'')) continue;
       if (row.tenantId && row.tenantId.toLowerCase()!==config.tenant) continue;
       ids.add(row.subscriptionId.toLowerCase());
+      if(typeof row.displayName==='string')names?.set(row.subscriptionId.toLowerCase(),row.displayName.slice(0,128));
     }
     link=data.nextLink;
   }

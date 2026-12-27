@@ -1,5 +1,5 @@
 # cloudenv-monitor
-**Strata 3.3** monitors one Azure tenant directly and receives forwarded AWS, Azure and Google Cloud events. Docker Compose starts the dashboard and the Azure worker together.
+**Strata 4.0** monitors cloud security from a single dashboard. It reads one authorized Azure tenant and receives forwarded AWS, Azure and Google Cloud events. Docker Compose starts the dashboard and the Azure worker together.
 
 ## Start the live alert service
 
@@ -27,16 +27,27 @@ Choose a username and a unique password of at least 12 characters. Select **Crea
 
 **Returning to Strata.** Use your username and password. You do not need a terminal or viewer key. For a trusted device, select **Keep me signed in for 30 days** in a regular browser window. Otherwise the session lasts up to 12 hours. **Sign out** ends the current session. See [account recovery](DEPLOYMENT.md#account-recovery) if you lose access.
 
+## Review your cloud environment
+
+After sign-in, **Security overview** shows the latest completed checks from your connected Azure subscriptions. First-time users can [connect Azure](#connect-azure) here. If you already use Strata, [update both services together](DEPLOYMENT.md#5-operate-and-update) and keep your volumes. Your worker will collect fresh results automatically.
+
+1. Open **Coverage** and select **Needs attention**. Check for missing permissions or stale data before interpreting any numbers. Inventory counts visible resources, including types without security checks.
+2. Filter **Overview** by subscription and priority. Select a finding for the resource, evidence and recommended action. **AI security** focuses on Azure AI and Azure Machine Learning settings.
+3. Review **Missing evidence** separately. The pass rate uses only evaluated checks from current collections. It cannot establish that an environment is secure.
+4. After an approved fix in Azure, choose **Manage Azure → Check now**. Follow **Check history** to verify that the relevant collection completed. Acknowledging an alert only updates the inbox.
+
+**Export report** downloads a JSON snapshot. It can contain resource identifiers and sensitive configuration evidence. Keep it private. See [scope and limits](MONITORING.md#security-overview).
+
 ## Review alerts
 
 Open **Alerts** to see the newest open alerts first. Select a priority card or use **All priorities** to show Critical, High, Medium or Low alerts. Choose a provider and a status to narrow the results. Use **Search alerts** to find a title, source, resource or alert number. The sort menu lets you show the highest priority or oldest alert first.
 
-The inbox starts at **10 rows per page**. Select 20 or 50 in the footer, or use the numbered buttons to move between pages. The same controls are available in scan findings, AI findings, scan history and the rule library. Scan exports still include every matching row in the selected scope.
+The inbox starts at **10 rows per page**. Select 20 or 50 in the footer, or use the numbered buttons to move between pages. The same controls are available in configuration findings, AI findings, coverage, check history and the rule library.
 
 ## Connect Azure
 
 1. In Microsoft Entra, use a dedicated app registration. Grant its enterprise application **Reader** on the management group or subscriptions approved for monitoring.
-2. In **Alerts → Connect Azure**, enter **Tenant ID**, **Client ID** and the **Client secret value**. Select **Verify & connect**. No installer, additional Compose file, subscription ID or Azure CLI is needed.
+2. In **Overview → Connect Azure**, enter **Tenant ID**, **Client ID** and the **Client secret value**. Select **Verify & connect**. No installer, additional Compose file, subscription ID or Azure CLI is needed.
 3. Open **Manage Azure** to check subscription discovery, resource counts, permissions and collection times. New findings appear in the alert inbox. Update credentials and disconnect in the same dialog.
 
 The [Azure guide](AZURE.md) covers permissions, data handling and monitoring limits. The [monitoring guide](MONITORING.md) covers event forwarding, notifications and security. Port 8787 now defaults to loopback. The Azure worker has no published ports.
@@ -55,7 +66,7 @@ Run `docker compose up -d --build --wait`. The third service, Caddy, obtains and
 
 ## Offline configuration tool
 
-Strata reviews cloud access policies, roles, storage settings and website response headers in a browser. It ships as one offline HTML file with 56 static configuration checks. It never connects to a cloud provider or website.
+The remaining sections describe the standalone `index.html` file. Its samples and manual import tools are separate from the deployed cloud console. It reviews cloud access policies, roles, storage settings and website response headers using 56 static checks in the browser. It never connects to a cloud provider or website.
 
 For the AI service formats, pipeline checks, control references and production limitations, see the [enterprise pilot guide](ENTERPRISE.md).
 

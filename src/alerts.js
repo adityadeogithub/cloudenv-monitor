@@ -137,7 +137,11 @@ async function requestLive(path,method='GET',signal=AbortSignal.timeout(12000)){
 }
 function paintLive(){
   updateBadge();
-  if(view!=='alerts')return;
+  if(view!=='alerts'){
+    const state=main.querySelector('.stream-state');
+    if(state)state.outerHTML=streamIndicator();
+    return;
+  }
   // Keep the toolbar mounted during stream refreshes so typing and open menus survive.
   const bar=main.querySelector('.inbox-bar');
   if(!bar){
@@ -249,7 +253,10 @@ async function listenLive(current){
               try{new Notification('Strata · New alert #'+info.id,{body:'Review the cloud alert inbox.'})}catch{}
             }
           }
-          if(info.kind!=='heartbeat'||reconnect)refreshLive();
+          if(info.kind!=='heartbeat'||reconnect){
+            refreshLive();
+            if(info.kind!=='ready'&&info.kind!=='heartbeat')schedulePosture();
+          }
         }
       }
     }catch(e){

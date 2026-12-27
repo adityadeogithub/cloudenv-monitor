@@ -4,7 +4,7 @@ Use this guide on an AWS EC2 instance, Azure VM, Google Compute Engine VM or ano
 
 ## 1. Prepare the server
 
-- Install Git, curl, [Docker Engine and the Docker Compose plugin](https://docs.docker.com/engine/install/). Use a supported Linux image and an account authorized to run Docker.
+- Install Git, curl, [Docker Engine and the Docker Compose plugin](https://docs.docker.com/engine/install/). Use a supported Linux image and an account authorized to run Docker. Keep the default BuildKit builder enabled for the read-only build mount.
 - Allow SSH from your administration network. Leave TCP 8787 closed to the public internet. The server needs outbound access to GitHub and the Docker registry to clone and build. It also needs access to your HTTPS receiver if notifications are enabled.
 - For a private repository, configure GitHub access on the server. A repository-specific [read-only deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys#deploy-keys) is sufficient for cloning over SSH. Keep the private key outside the project. Avoid embedding credentials in command lines or clone URLs.
 
@@ -108,7 +108,7 @@ Reload the dashboard and use the new key to create replacement credentials. The 
 
 ## 4. Enable real cloud alerts
 
-For Azure, choose **Alerts → Connect Azure**. Follow [the three-field connection guide](AZURE.md). This option only needs outbound HTTPS. No agent installation on the customer’s cloud resources is required.
+For Azure, choose **Overview → Connect Azure**. Follow [the three-field connection guide](AZURE.md). This option only needs outbound HTTPS. No agent installation on the customer’s cloud resources is required.
 
 The local test does not check a cloud provider. Use the [monitoring guide](MONITORING.md) to set up a protected gateway, separate sender keys and authenticated forwarding. Expose only the necessary ingestion paths through HTTPS. Keep the operator interface private.
 
@@ -122,6 +122,8 @@ Verify one provider-generated test end to end for each connected source. Monitor
 
 ## 5. Operate and update
 
+**Upgrading to 4.0.** Rebuild both services together. The web service and Azure worker use a new protocol for completed checks. Keep your existing `.env`, including any HTTPS profile. The dashboard adds its tables automatically and retains your alert history. The worker reads its existing encrypted connection and repopulates Overview on the first successful collections. Historical inbox entries cannot establish the current configuration.
+
 Keep the current project directory, Compose project name and volumes to retain the alert database and account. When upgrading from 3.0 or 3.1, complete [dashboard sign-in](#dashboard-sign-in) once after rebuilding. The new Compose file adds the worker automatically. Azure users should back up `azure_data` and `azure_keys` separately with encryption and access controls. The temporary `azure_ipc` volume needs no backup. See [Azure operations](AZURE.md).
 
 Before an update, record the current commit and take a protected, consistent backup of the alert volume. A stopped-service volume snapshot includes the SQLite files and generated keys. Treat it as sensitive. Also back up externally managed secrets separately. Use a maintenance window and configure sender retries during restarts.
@@ -134,6 +136,8 @@ docker compose config --quiet
 docker compose up --build --detach --wait
 docker compose ps
 ```
+
+After the update, sign in and compare **Coverage** against your expected subscription list. Open **Check history** to confirm the time of each successful policy collection. An empty Overview during discovery is expected. For persistent gaps, inspect **Manage Azure** and the service logs.
 
 | Task | Command |
 | --- | --- |

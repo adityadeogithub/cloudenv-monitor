@@ -1,4 +1,4 @@
-# Strata 3.3 · Cloud alerting
+# Strata 4.0 · Cloud monitoring
 
 Compose runs the Strata dashboard, receiver, SQLite store and notification worker in the `strata` service. The `azure` service polls an authorized Microsoft Azure tenant after an operator connects it in the dashboard. AWS and Google Cloud require forwarded evidence.
 
@@ -11,11 +11,27 @@ docker compose up --build -d --wait
 docker compose ps
 ```
 
-Open [the local dashboard](http://127.0.0.1:8787). Follow [dashboard sign-in](DEPLOYMENT.md#dashboard-sign-in) to create the account once or sign in with your username and password. Select **Test alert** to write a local simulation with no external notification. Select its row to acknowledge it.
+Open [the local dashboard](http://127.0.0.1:8787). Follow [dashboard sign-in](DEPLOYMENT.md#dashboard-sign-in) to create the account once or sign in with your username and password. Select **Alerts → Test alert** to write a local simulation with no external notification. Select its row to acknowledge it.
 
 If the host port is occupied, put `STRATA_PORT=8788` in a local `.env` file and use that port. The web service defaults to loopback. For remote access, use the [HTTPS service](DEPLOYMENT.md#direct-https-on-a-vm) or SSH. Keep inbound 8787 closed. Run `docker compose down` to stop the stack. Keep the named volume when recreating the service. Removing the volume destroys the account, alert database and generated keys.
 
-The **Alerts** page is server-backed. The **Overview**, **AI security**, **Scan history** and **Rule library** pages are separate browser-side tools. They open with labeled demo data. Files you import there stay in the browser. The standalone `index.html` provides those offline tools without live alerting.
+### Security overview
+
+The deployed console opens on **Overview**. [Connect Azure](AZURE.md) once for direct, read-only monitoring. Until Strata receives current evidence, the pass rate is blank. The standalone `index.html` contains the offline sample workspace and manual imports. Its results never populate this console.
+
+| View | What to check |
+| --- | --- |
+| Overview | Compare current Azure configuration findings with missing evidence. Select a row for the rule, resource ID, evidence and recommended action. Provider cards open historical alerts across all subscriptions and exclude local test alerts. |
+| AI security | Inspect Azure AI and Azure Machine Learning configuration. These checks cover selected resource settings. They cannot evaluate model output, application behavior or prompt safety. |
+| Coverage | Check subscriptions, last attempts, errors and stale reads. Compare the list with the subscriptions the owner expects the app to see. |
+| Check history | Review the 200 most recent successful policy collections across subscriptions within retention. Each row summarizes one source for one subscription. |
+| Rule library | See supported cloud configuration checks. Some require forwarded configurations. The catalog alone cannot tell you which rules ran. |
+
+**Reading the numbers.** The pass rate divides passed checks by passed plus failed checks. Each setting counts separately. Missing fields, stale or failed sources and incomplete collections are excluded. A single resource can contribute several checks. The inventory includes resource types without dedicated rules. Always review coverage alongside the pass rate. Acknowledging an inbox entry has no effect on a configuration finding.
+
+**Export report** downloads JSON for the selected subscription scope and, on AI security, the AI feeds. It covers all priorities and pages independent of the table search. Open alert totals cover all subscriptions and providers. The authenticated `GET /api/posture` response, UI and export include up to 5,000 current issues across the deployment, ordered by priority before scope filters. If the limit is reached, review the truncation flag. Counts still include all current results. Protect exports as sensitive data.
+
+**Monitoring interruptions.** The web service checks the Azure worker once per minute. A sustained discovery error, lost subscription, failed or stale feed, or unreachable worker after connection can raise a High alert when observed for at least a minute. Each unchanged problem alerts once until recovery. This timer starts when Strata sees the problem. It is additional to Azure polling and source delays. [Configure webhook delivery](#5-deliver-notifications-when-the-dashboard-is-closed) for background notifications. Monitor the host and web service externally because they cannot notify you during a complete outage.
 
 ### Alert inbox
 
@@ -127,6 +143,8 @@ Keep both compose files on subsequent updates. Verify the webhook status in the 
 Failed attempts retry after approximately 5 seconds, 30 seconds, 2 minutes, 10 minutes and 1 hour. After six failed attempts the inbox marks the notification failed and offers a retry in its details. The queue persists with the alert. Acknowledgment leaves the delivery state unchanged. A webhook that has been disabled cannot drain a previously queued backlog. Monitor both the receiver and the queue.
 
 ## 6. Operational limits
+
+The local SQLite database stages projected results until a full subscription feed succeeds. It stores collection summaries, current evidence, resource identifiers and monitoring state. New successful collections replace detail for the preceding collection. Summaries and evidence follow the alert retention interval. Interrupted staging records expire after a day at the next cleanup. The coverage watcher retains subscription identifiers to detect loss of visibility until the connection is disconnected and the watcher observes that state.
 
 - Authenticated JSON requests are limited to 1 MiB, with up to 100 entries in supported event batches and up to 100 alerts per snapshot. Split larger submissions. Status codes 400, 401, 413, 415 and 422 indicate invalid content, wrong credentials, size, media type or unsupported structure. Route rejected deliveries for investigation. Use backoff for transient failures.
 - The UI shows the last accepted delivery per provider, including retries and recognized events with no finding. A connected stream only confirms the browser connection. Independently monitor provider rules, forwarding failures, delivery timestamps, service health, disk capacity and end-to-end canaries. Configure out-of-band failure notifications. A quiet feed may mean telemetry stopped.

@@ -2,23 +2,26 @@
 const live=process.argv.includes('--live');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
-const read = file => fs.readFileSync('src/' + file,'utf8').replaceAll('\r\n','\n');
+const read = file => fs.readFileSync(__dirname+'/src/' + file,'utf8').replaceAll('\r\n','\n');
 const mark = read('assets/mark.svg').trim();
-const font = fs.readFileSync('src/assets/inter.woff2').toString('base64');
+const font = fs.readFileSync(__dirname+'/src/assets/inter.woff2').toString('base64');
 // Use the same locally drawn contour lines on the navigation rail and the sign-in screen.
 const contours=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 320">
   <g fill="none" stroke="#5299ff" stroke-width="1.2">
   ${Array.from({length:35},(_,i)=>`<path opacity="${0.25+i/100}" d="M-10 ${98+i*5} C138 ${-80+i*6} 262 ${290+i*5} 450 ${8+i*6}"/>`).join('')}
   </g></svg>`).toString('base64');
 const css=file=>read(file).replace('__FONT__',font).replace('__CONTOURS__',contours);
-const style = css('style.css')+(live?read('alerts.css')+read('azure.css'):'');
+const style = css('style.css')+(live?read('alerts.css')+read('azure.css')+read('monitor.css'):'');
+const {levels,rules}=require('./src/review');
+const cloudRules=Object.fromEntries(Object.entries(rules).filter(([,r])=>r.provider!=='Website'));
 const script = [
   '"use strict";',
   'const liveMode='+live+';',
   'const mark=' + JSON.stringify(mark) + ';',
   'const paths=' + read('assets/icons.json') + ';',
-  ...['controls.js','review.js','data.js','app.js','assurance.js'].map(read),
-  live?read('alerts.js')+'\n'+read('azure.js'):'',
+  read('ui.js'),
+  live?'const levels='+JSON.stringify(levels)+',rules='+JSON.stringify(cloudRules)+';':'',
+  ...(live?['alerts.js','azure.js','monitor.js']:['controls.js','review.js','data.js','app.js','assurance.js']).map(read),
   live?'render();connectLive();':'render();'
 ].join('\n');
 const digest = crypto.createHash('sha256').update(script).digest('base64');

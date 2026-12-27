@@ -13,7 +13,7 @@ with sync_playwright() as playwright, TemporaryDirectory(dir=".") as folder:
     page.on('pageerror',lambda error: errors.append(str(error)))
     page.on('request',lambda request: requests.append(request.url))
     page.on('console',lambda msg: errors.append(msg.text) if msg.type=='error' else None)
-    page.set_content(Path("index.html").read_text())
+    page.set_content(Path("index.html").read_text(),timeout=30000)
     get=page.locator
     def action(name,value=None):
         s=f'[data-action="{name}"]'

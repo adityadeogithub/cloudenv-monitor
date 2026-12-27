@@ -54,6 +54,7 @@ try:
         get('#username').fill('operator')
         get('#password').fill(uuid.uuid4().hex)
         get('#submit').click()
+        get('nav [data-val=alerts]').click()
         rows=get('.live-row')
         expect(rows).to_have_count(10,timeout=20000)
         get('.stream-state.on').wait_for()
@@ -103,13 +104,13 @@ try:
         get('.modal-body').wait_for()
         page.keyboard.press('Escape')
         page.set_viewport_size({'width':1440,'height':960})
-        for name in ('overview','ai','rules','history'):
+        for name in ('overview','ai','rules','history','coverage'):
             get('nav [data-val='+name+']').click()
             screen(name)
-            if name in ('overview','rules'):
-                assert get('#rows tbody tr').count()==10
+            if name=='rules':
+                assert get('#results tbody tr').count()==10
                 get('[data-size=scan]').select_option('20')
-                assert get('#rows tbody tr').count()==20
+                assert get('#results tbody tr').count()==20
                 get('[data-size=scan]').select_option('10')
             widths()
             page.set_viewport_size({'width':1440,'height':960})

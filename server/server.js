@@ -85,12 +85,41 @@ function createServer({dir,html,loginHtml='Sign in',keys=loadKeys(dir),hook=null
     return {status:200,body:{accepted:true,created:ids.length,duplicates:events.length-ids.length}};
   }
   const ready=azureDir?ipc.listen(azureDir,'ingest',(method,route,data)=>{
-    if(method!=='POST'||!['/config','/events'].includes(route))return {status:404,body:{}};
+    if(method!=='POST')return {status:404,body:{}};
+    if(route==='/assessment'||route==='/complete'){
+      const result=store.posture.receive(route,data);
+      if(route==='/complete'&&result.body.accepted){
+        broadcast(result.id?'alert':'refresh',result.id);
+        if(result.id)deliver();
+      }
+      return result;
+    }
+    if(!['/config','/events'].includes(route))return {status:404,body:{}};
     return ingestPayload('azure',route.slice(1),data);
   }):Promise.resolve(null);
-  function expire(){if(store.expire(Date.now()-days*86400000))broadcast()}
+  function expire(){
+    const cutoff=Date.now()-days*86400000;
+    store.posture.expire(cutoff);
+    if(store.expire(cutoff))broadcast();
+  }
   expire();
+  async function workerStatus(){
+    if(azureDir)try{
+      const result=await ipc.call(azureDir,'worker','GET','/connection',null,AbortSignal.timeout(5000));
+      if(result.status===200)return result.body;
+    }catch{/* The server will flag persistent interruptions separately. */}
+    return null;
+  }
+  async function checkCoverage(){
+    const state=await workerStatus();
+    if(stopping)return;
+    try{
+      const ids=store.posture.watch(state);
+      if(ids.length){broadcast('alert',ids.at(-1));deliver()}
+    }catch{console.error('Unable to save monitoring status. Check storage.')}
+  }
   const timers=[setInterval(()=>broadcast('heartbeat'),15000),setInterval(expire,3600000),setInterval(deliver,1000)];
+  if(azureDir)timers.push(setInterval(checkCoverage,60000));
   const server=http.createServer({requestTimeout:15000,headersTimeout:10000,maxHeaderSize:16384},async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -129,6 +158,17 @@ function createServer({dir,html,loginHtml='Sign in',keys=loadKeys(dir),hook=null
         res.setHeader('Set-Cookie',account.logout(digest,req.headers.host,req.headers.origin.startsWith('https:')));
         closeStreams(digest);
         return json(res,200,{ok:true});
+      }
+      if(p==='/api/posture'&&req.method==='GET'){
+        const azure=await workerStatus()||{connected:false,subscriptions:[],error:'Azure worker unavailable. Check Docker Compose.'};
+        return json(res,200,store.posture.snapshot(azure));
+      }
+      if(p==='/api/azure/recheck'&&req.method==='POST'){
+        if(!azureDir)return fail(503,'Start the Azure worker.');
+        try{
+          const result=await ipc.call(azureDir,'worker','POST','/recheck',null,AbortSignal.timeout(5000));
+          return json(res,result.status,result.body);
+        }catch{return fail(503,'Azure worker unavailable.')}
       }
       if(p==='/api/azure'){
         if(!azureDir)return fail(503,'Start the Azure worker using the included Compose file.');

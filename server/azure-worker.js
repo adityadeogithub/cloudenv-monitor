@@ -1,5 +1,5 @@
 'use strict';
-const {createHash}=require('node:crypto');
+const {createHash,randomUUID}=require('node:crypto');
 const {setTimeout:sleep}=require('node:timers/promises');
 const {MIN,feeds,connector,parseConfig,identity,discover,checkTenant,SafeError}=require('./azure-client');
 const {openVault}=require('./azure-vault');
@@ -8,7 +8,7 @@ const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const safe=err=>err instanceof SafeError?err.message:'Request failed. Check Azure connectivity and the Strata services.';
 
 function createWorker({vault,dir,request=fetch}) {
-  let saved=vault.load(), current=null, busy=false;
+  let saved=vault.load(), current=null, busy=false, lastRecheck=0;
   function snapshot(){
     const subscriptions=[];
     if (!current) return {connected:false,tenant:saved?.tenant||null,subscriptions};
@@ -18,10 +18,10 @@ function createWorker({vault,dir,request=fetch}) {
         const last=account.status[name];
         checks[name]=last?{...last,stale:Date.now()-last.at>source[2]+3*MIN}:{status:'pending'};
       }
-      subscriptions.push({id,checks});
+      subscriptions.push({id,name:account.name,checks});
     }
     return {connected:true,tenant:saved.tenant,client:saved.client,subscriptions,
-      error:current.error,discovered:current.discovered};
+      error:current.error,discovered:current.discovered,recheckAt:lastRecheck};
   }
   function session(config){
     const controller=new AbortController();
@@ -32,13 +32,30 @@ function createWorker({vault,dir,request=fetch}) {
     const state={controller,accounts,error:null,discovered:null};
     const submit=(kind,body)=>call(dir,'ingest','POST','/'+kind,body,timeout(15000));
     async function refresh(){
-      const ids=await discover(config,credential,request,timeout);
+      const names=new Map();
+      const ids=await discover(config,credential,request,timeout,names);
       signal.throwIfAborted();
       const allowed=new Set(ids);
       for(const id of accounts.keys()) if(!allowed.has(id)) accounts.delete(id);
-      for(const subscription of ids) if(!accounts.has(subscription)){
-        const client=connector({subscription,credential,request,hash,timeout,submit});
-        accounts.set(subscription,{client,status:{},due:{}});
+      for(const subscription of ids){
+        if(!accounts.has(subscription)){
+          // Only complete collections can supersede the preceding set of checks.
+          function assessment(feed){
+            if(!['assignments','roles','storage','vaults','ai','ml'].includes(feed))return null;
+            const meta={run:randomUUID(),subscription,feed};
+            return {
+              stage:payload=>submit('assessment',{...meta,payload}),
+              async complete(count){
+                const result=await submit('complete',{...meta,count});
+                if(result.status!==200||!result.body.accepted)throw new SafeError('Could not save the assessment.');
+                return {run:meta.run,created:result.body.created};
+              }
+            };
+          }
+          const client=connector({subscription,credential,request,hash,timeout,submit,assessment});
+          accounts.set(subscription,{client,status:{},due:{}});
+        }
+        accounts.get(subscription).name=names.get(subscription);
       }
       state.discovered=Date.now();
       state.error=ids.length?null:'No enabled subscriptions visible in this tenant. Check the Reader role assignment.';
@@ -83,6 +100,24 @@ function createWorker({vault,dir,request=fetch}) {
   if (saved?.secret) activate(session(parseConfig(saved)));
 
   async function handle(method,route,body) {
+    if(method==='POST'&&route==='/recheck'){
+      if(!current||busy||current.error||!current.discovered)return {status:409,body:{error:'Wait for Azure discovery to succeed.'}};
+      const now=Date.now();
+      if(now-lastRecheck<5*MIN)return {status:429,body:{error:'Wait five minutes between manual checks.'}};
+      let queued=0;
+      for(const account of current.accounts.values()){
+        for(const name of ['inventory','assignments','roles','storage','vaults','ai','ml']){
+          // Never override an error retry time or a provider's Retry-After.
+          if(account.status[name]?.status==='ok'&&account.due[name]>now){
+            account.due[name]=now;
+            queued++;
+          }
+        }
+      }
+      if(!queued)return {status:409,body:{error:'Feeds are already due, pending or waiting for a retry.'}};
+      lastRecheck=now;
+      return {status:202,body:{queued}};
+    }
     if (route!=='/connection') return {status:404,body:{}};
     if (method==='GET') return {status:200,body:snapshot()};
     if (!['POST','DELETE'].includes(method)) return {status:405,body:{}};

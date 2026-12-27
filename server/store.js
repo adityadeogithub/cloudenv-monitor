@@ -15,7 +15,7 @@ function openStore(file,threshold){
   ].join(';'));
   const insert=db.prepare('INSERT INTO alerts(fingerprint,provider,source,observed,level,title,resource,action,eventId,received,delivery,due) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(fingerprint) DO NOTHING');
   const touched=db.prepare('INSERT INTO feeds(provider,kind,received,events) VALUES(?,?,?,1) ON CONFLICT(provider,kind) DO UPDATE SET received=excluded.received,events=events+1');
-  function put(provider,kind,list){
+  function put(provider,kind,list,commit){
     const now=Date.now();
     const ids=[];
     db.exec('BEGIN IMMEDIATE');
@@ -25,7 +25,8 @@ function openStore(file,threshold){
         const result=insert.run(a.fingerprint,a.provider,a.source,a.observed,a.level,a.title,a.resource,a.action,a.eventId,now,delivery,now);
         if(result.changes)ids.push(result.lastInsertRowid);
       }
-      if(kind!=='test')touched.run(provider,kind,now);
+      if(kind!=='test'&&kind!=='health')touched.run(provider,kind,now);
+      if(commit)commit();
       db.exec('COMMIT');
       return ids;
     }catch(error){db.exec('ROLLBACK');throw error}
@@ -63,7 +64,7 @@ function openStore(file,threshold){
     return {alerts,matched,page,pages,limit,more:page<pages,totals,priorities,threshold:threshold||null,feeds:db.prepare('SELECT * FROM feeds').all()};
   }
   return {
-    put,list,
+    put,list,posture:require('./posture').postureStore(db,put),
     ack:id=>db.prepare('UPDATE alerts SET acknowledged=COALESCE(acknowledged,?) WHERE id=?').run(Date.now(),id).changes,
     next:()=>db.prepare("SELECT id,level,provider,source,received,attempts FROM alerts WHERE delivery='queued' AND due<=? ORDER BY due,id LIMIT 1").get(Date.now()),
     finish(id,ok,prior){
